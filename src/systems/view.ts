@@ -108,6 +108,8 @@ export class CameraSystem implements System {
   private snap = true;
   private shake = 0;
   private gaze = 0;
+  /** Metri in più o in meno dietro l'auto, secondo la spinta. */
+  private surge = 0;
   private readonly eye = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -191,7 +193,11 @@ export class CameraSystem implements System {
         this.look.set(p.x + fx * 20, p.y + 0.1 + this.lift * 20, p.z + fz * 20);
         this.setFov((portrait ? 76 : 58) + pose.speed * 0.06);
       } else {
-        const back = (portrait ? 6.9 : 6.1) + Math.min(1, Math.max(-0.8, car.ax * 0.03));
+        // Durante la cambiata la spinta manca per un attimo: la camera non deve rincorrerla.
+        const surge = Math.min(0.7, Math.max(-0.6, car.ax * 0.022));
+        if (this.snap) this.surge = surge;
+        else if (car.shiftTimer <= 0) this.surge = damp(this.surge, surge, 1.8, dt);
+        const back = (portrait ? 6.9 : 6.1) + this.surge;
         cam.position.set(p.x - fx * back + jx, p.y + (portrait ? 2.55 : 2.0) - this.lift * back + jy, p.z - fz * back);
         this.look.set(p.x + fx * 9, p.y + 0.75 + this.lift * 9, p.z + fz * 9);
         this.setFov((portrait ? 64 : 50) + pose.speed * 0.13);

@@ -582,7 +582,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   // Appiglio per i test end-to-end (solo con ?auto).
-  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, audio, degrade, placeOnTrack, lap: world.get(carId, LapProgress), input } });
+  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, audio, degrade, camera, placeOnTrack, lap: world.get(carId, LapProgress), input } });
 }
 
 boot().catch((err: unknown) => {
