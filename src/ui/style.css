@@ -129,7 +129,11 @@ header p { max-width: 30ch; margin-top: 12px; font-size: 17px; text-shadow: 0 1p
 .secondary { flex: 1; min-height: 48px; padding: 0 10px; border-radius: 6px; background: rgb(246 243 234 / 0.16); font-weight: 650; }
 .secondary:active { background: rgb(246 243 234 / 0.32); }
 .dim .row { margin-top: 0; }
-#full-help { font-size: 14px; margin-top: 10px; text-wrap: pretty; }
+#full h2 { font-size: 30px; font-weight: 800; line-height: 1; }
+#full p { font-size: 15px; margin-top: 6px; text-wrap: pretty; }
+#full ol { list-style: none; padding: 0; margin: 12px 0 14px; display: grid; gap: 10px; }
+#full li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; font-size: 16px; line-height: 1.25; }
+#full li svg { width: 34px; fill: none; stroke: var(--yellow); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 body.installed [data-full] { display: none; }
 #settings h2 { font-size: 34px; font-weight: 800; line-height: 1; }
 #settings .options { margin-bottom: 14px; }
@@ -169,7 +173,8 @@ figcaption p { font-size: 17px; margin-top: 4px; text-wrap: pretty; }
   .screen header { align-self: flex-start; }
   h1 { font-size: clamp(56px, 11vw, 120px); }
   .screen:not(.dim) .panel { margin: 0; flex: 0 0 min(360px, 48%); padding: 12px; }
-  #settings .panel { max-width: 780px; }
+  #settings .panel, #full .panel { max-width: 780px; }
+  #full ol { grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .options { grid-template-columns: 1fr 1fr; gap: 6px 28px; margin-top: 8px; }
   .side { top: var(--top); }
   #map { right: auto; left: var(--left); top: calc(var(--top) + 95px); }
@@ -201,6 +206,9 @@ figcaption p { font-size: 17px; margin-top: 4px; text-wrap: pretty; }
   #map { zoom: 0.72; left: calc(var(--left) / 0.72); top: calc((var(--top) + 92px) / 0.72); }
   #controls #brake, #controls #gas, body.tilt #brake, body.tilt #gas { height: 92px; }
   .choice legend { font-size: 14px; }
+  #full li { font-size: 14px; grid-template-columns: 26px 1fr; gap: 8px; }
+  #full li svg { width: 26px; }
+  #full p { font-size: 14px; }
 }
 /* Telefono in orizzontale: le marce stanno accanto ai pedali, non sopra */
 @media (orientation: landscape) and (max-height: 599px) {

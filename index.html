@@ -69,7 +69,6 @@
           <button id="btn-full" class="secondary" data-full>Schermo intero</button>
           <button class="secondary" data-settings>Impostazioni</button>
         </div>
-        <p id="full-help" hidden></p>
       </div>
     </section>
 
@@ -105,6 +104,19 @@
           </fieldset>
         </div>
         <button id="btn-settings-done" class="primary">Fatto</button>
+      </div>
+    </section>
+
+    <section id="full" class="screen dim" role="dialog" aria-modal="true" aria-labelledby="full-title" hidden>
+      <div class="panel">
+        <h2 id="full-title">Togliere barre e schede</h2>
+        <p>Qui il browser non lo permette dalla pagina. Si fa una volta sola, mettendo il gioco tra le app:</p>
+        <ol>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 6.5 12 3l4 3.5M8 10H5v11h14V10h-3" /></svg><span>Tocca <b>Condividi</b> nella barra del browser</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8" /></svg><span>Scegli <b>Aggiungi alla schermata Home</b> (se non c'è, scorri o tocca «Altro»)</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM11 18h2" /></svg><span>Apri <b>Giro lungo</b> dalla nuova icona</span></li>
+        </ol>
+        <button id="btn-full-done" class="primary">Ho capito</button>
       </div>
     </section>
 

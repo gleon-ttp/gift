@@ -22,6 +22,9 @@ export async function enterFullscreen(): Promise<boolean> {
   } catch {
     return false;
   }
+  // Alcuni browser accettano la richiesta e poi non fanno nulla: conta solo il risultato.
+  for (let i = 0; i < 12 && !inFullscreen(); i++) await new Promise((r) => setTimeout(r, 75));
+  if (!inFullscreen()) return false;
   try {
     // Android: blocca l'orientamento, così girare il "volante" non ruota la pagina.
     const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };

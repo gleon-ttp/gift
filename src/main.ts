@@ -142,7 +142,7 @@ async function boot(): Promise<void> {
   $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${memories.length ? `, con ${many} lungo la strada` : ''}.`;
 
   // ---------- Schermate ----------
-  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu'), settings: $('settings') };
+  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu'), settings: $('settings'), full: $('full') };
   const show = (name: keyof typeof screens | null): void => {
     for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
     if (name && name !== 'menu') screens[name].querySelector<HTMLButtonElement>('.primary')?.focus({ preventScroll: true });
@@ -195,7 +195,7 @@ async function boot(): Promise<void> {
     }),
   );
   document.querySelectorAll('[data-settings]').forEach((b) => b.addEventListener('click', () => show('settings')));
-  $('btn-settings-done').addEventListener('click', () => show(race.phase === 'menu' ? 'menu' : 'pause'));
+  for (const id of ['btn-settings-done', 'btn-full-done']) $(id).addEventListener('click', () => show(race.phase === 'menu' ? 'menu' : 'pause'));
   applySettings();
   best();
 
@@ -304,22 +304,16 @@ async function boot(): Promise<void> {
     resize();
   };
   const goFullscreen = async (): Promise<void> => {
-    if (isTouch && canFullscreen && !isInstalled) await enterFullscreen();
+    if (isTouch && canFullscreen && !(isInstalled && isApple)) await enterFullscreen();
   };
   document.body.classList.toggle('installed', isInstalled);
   onFullscreenChange(syncFullscreen);
-  const FULL_HELP = 'Qui il browser non permette lo schermo intero. Tocca Condividi, poi «Aggiungi alla schermata Home»: aprendo il gioco da quell’icona sparisce ogni barra.';
   document.querySelectorAll('[data-full]').forEach((b) =>
     b.addEventListener('click', async () => {
       if (inFullscreen()) return exitFullscreen();
       if (await enterFullscreen()) return;
-      if (race.phase === 'menu') {
-        $('full-help').textContent = FULL_HELP;
-        $('full-help').hidden = false;
-      } else {
-        if (race.phase !== 'paused') pause();
-        $('pause-note').textContent = FULL_HELP;
-      }
+      if (race.phase !== 'menu') pause();
+      show('full');
     }),
   );
   const start = async (): Promise<void> => {
@@ -403,7 +397,7 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'Escape' || e.code === 'KeyP') {
-      if (!screens.settings.hidden) $('btn-settings-done').click();
+      if (!screens.settings.hidden || !screens.full.hidden) $('btn-settings-done').click();
       else if (race.phase === 'paused') resume();
       else pause();
     } else if (e.code === 'KeyC') $('btn-camera').click();
