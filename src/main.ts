@@ -137,7 +137,7 @@ async function boot(): Promise<void> {
   world.addSystem(notes);
   const marks = [...$('route').children];
   const km = (track.length / 1000).toFixed(0);
-  const words = ['', 'un ricordo', 'due ricordi', 'tre ricordi', 'quattro ricordi', 'cinque ricordi'];
+  const words = ['', 'un ricordo', 'due ricordi', 'tre ricordi', 'quattro ricordi', 'cinque ricordi', 'sei ricordi', 'sette ricordi', 'otto ricordi'];
   const many = words[memories.length] ?? `${memories.length} ricordi`;
   $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${memories.length ? `, con ${many} lungo la strada` : ''}.`;
 

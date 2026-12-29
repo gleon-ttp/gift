@@ -1,9 +1,10 @@
 {
   "memories": [
-    { "file": "foto-1.jpg", "title": "Ricordo 1", "caption": "Il primo di cinque. Il giro è appena cominciato.", "at": 0.174 },
-    { "file": "foto-2.jpg", "title": "Ricordo 2", "caption": "Ne abbiamo fatta di strada, eh?", "at": 0.368 },
-    { "file": "foto-3.jpg", "title": "Ricordo 3", "caption": "Metà giro. Questa merita una sosta.", "at": 0.554 },
-    { "file": "foto-4.jpg", "title": "Ricordo 4", "caption": "Sempre nella stessa scuderia.", "at": 0.677 },
-    { "file": "foto-5.jpg", "title": "Ricordo 5", "caption": "L'ultimo prima del traguardo. Buon viaggio, fratello.", "at": 0.869 }
+    {"file": "foto-1.jpg", "title": "Ricordo 1", "caption": "", "at": 0.174},
+    {"file": "foto-2.jpg", "title": "Ricordo 2", "caption": "", "at": 0.33},
+    {"file": "foto-3.jpg", "title": "Ricordo 3", "caption": "", "at": 0.472},
+    {"file": "foto-4.jpg", "title": "Ricordo 4", "caption": "", "at": 0.629},
+    {"file": "foto-5.jpg", "title": "Ricordo 5", "caption": "", "at": 0.772},
+    {"file": "foto-6.jpg", "title": "Ricordo 6", "caption": "", "at": 0.903}
   ]
 }

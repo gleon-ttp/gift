@@ -72,7 +72,7 @@ export class CarViewSystem implements System {
         w.spin.rotation.x = this.spin;
         w.steer.position.y = 0.36 + (car.wheels[k]!.surface === 'asphalt' ? 0 : shake * 2 * Math.sin(this.time * 83 + k * 2));
       });
-      model.steering.update(world.get(id, DriverInput).steer * 1.15, {
+      model.steering.update(world.get(id, DriverInput).steer * 0.85, {
         gear: this.race.phase === 'lights' ? 'N' : car.vx < -0.5 ? 'R' : String(car.gear),
         speed: Math.round(Math.abs(car.vx) * 3.6),
         rpm: car.rpm / CAR.redline,
@@ -172,11 +172,11 @@ export class CameraSystem implements System {
       this.showDriver(this.mode !== 'cockpit', this.mode === 'cockpit' ? 0.09 : 0.4);
       if (this.mode === 'cockpit') {
         // Occhi del pilota: solidali al telaio, lo sguardo cerca l'uscita della curva.
-        this.eye.set(0, 0.795, -0.1).applyQuaternion(this.model.root.quaternion).add(p);
+        this.eye.set(0, portrait ? 0.9 : 0.905, -0.12).applyQuaternion(this.model.root.quaternion).add(p);
         cam.position.set(this.eye.x + jx * 0.15, this.eye.y + jy * 0.15 + this.model.body.position.y * 0.5, this.eye.z);
         const gaze = pose.yaw + sideways * (portrait ? 0.42 : 0.3);
         this.gaze = this.snap ? gaze : this.gaze + Math.atan2(Math.sin(gaze - this.gaze), Math.cos(gaze - this.gaze)) * (1 - Math.exp(-14 * dt));
-        this.look.set(cam.position.x + Math.sin(this.gaze) * 20, cam.position.y - 0.9 + this.lift * 20, cam.position.z + Math.cos(this.gaze) * 20);
+        this.look.set(cam.position.x + Math.sin(this.gaze) * 20, cam.position.y - (portrait ? 1.6 : 2.6) + this.lift * 20, cam.position.z + Math.cos(this.gaze) * 20);
         this.setFov((portrait ? 76 : 60) + pose.speed * 0.08);
       } else if (this.mode === 'onboard') {
         const sx = Math.sin(pose.yaw);

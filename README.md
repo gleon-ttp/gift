@@ -1,6 +1,6 @@
 # Il giro lungo
 
-Formula 1 in 3D per il telefono: un solo giro di 13 km, dall'alba al tramonto, con cinque ricordi lungo la strada.
+Formula 1 in 3D per il telefono: un solo giro di 13 km, dall'alba al tramonto, con sei ricordi lungo la strada.
 
 **Si gioca qui:** https://gleon-ttp.github.io/gift/
 
@@ -8,7 +8,7 @@ Formula 1 in 3D per il telefono: un solo giro di 13 km, dall'alba al tramonto, c
 
 Carica in [`public/assets/memories/`](public/assets/memories) (Add file → Upload files, ramo `main`) le foto con questi nomi esatti, minuscoli:
 
-`foto-1.jpg` `foto-2.jpg` `foto-3.jpg` `foto-4.jpg` `foto-5.jpg`
+`foto-1.jpg` `foto-2.jpg` `foto-3.jpg` `foto-4.jpg` `foto-5.jpg` `foto-6.jpg`
 
 Il sito si aggiorna da solo in un paio di minuti. Verticali o orizzontali vanno bene entrambe.
 Il repository e il sito sono pubblici: chiunque abbia il link vede le foto.
@@ -16,7 +16,7 @@ Il repository e il sito sono pubblici: chiunque abbia il link vede le foto.
 Didascalie e ricordi in più si cambiano in `public/memories.json`. Per aggiungerne uno basta una voce:
 
 ```json
-{ "file": "foto-6.jpg", "title": "Ricordo 6", "caption": "Testo", "at": 0.94 }
+{ "file": "foto-7.jpg", "title": "Ricordo 7", "caption": "Testo", "at": 0.95 }
 ```
 
 `at` è il punto del giro (0 = partenza, 1 = traguardo). Se lo togli da tutte le voci, i ricordi si distribuiscono da soli.

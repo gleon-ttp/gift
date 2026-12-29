@@ -149,13 +149,15 @@ body.installed [data-full] { display: none; }
 .choice input:checked + span { background: var(--paper); color: var(--ink); font-weight: 650; }
 body:not(.tilt) #opt-feel { display: none; }
 
-figure { background: var(--paper); color: var(--ink); padding: 10px 10px 0; border-radius: 3px; max-width: min(100%, 520px); max-height: calc(100% - 80px); display: flex; flex-direction: column; min-height: 0; animation: arrive 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); }
+figure { background: var(--paper); color: var(--ink); padding: 10px 10px 0; border-radius: 3px; max-width: min(100%, 520px); max-height: 100%; display: flex; flex-direction: column; min-height: 0; animation: arrive 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); }
 figure img { display: block; max-width: 100%; min-height: 0; flex: 0 1 auto; object-fit: contain; max-height: 62vh; max-height: 62dvh; margin: 0 auto; background: #d9d5c8; }
 figure img.broken { display: none; }
 figcaption { padding: 12px 6px 14px; }
 figcaption h2 { font-size: 30px; font-weight: 800; line-height: 1; }
+figcaption p:empty { display: none; }
 figcaption p { font-size: 17px; margin-top: 4px; text-wrap: pretty; }
-#memory .primary, #pause .primary { max-width: 440px; }
+figcaption .primary { margin-top: 14px; }
+#pause .primary { max-width: 440px; }
 @keyframes arrive { from { opacity: 0; transform: translateY(26px); } }
 #pause h2 { font-size: 56px; font-weight: 800; line-height: 1; }
 #pause-note:empty { display: none; }
@@ -185,9 +187,11 @@ figcaption p { font-size: 17px; margin-top: 4px; text-wrap: pretty; }
   #controls > #steer-zone, #controls > #pedal-zone { height: 62%; }
   body.tilt #gas, body.tilt #brake { width: 104px; }
   .paddle { bottom: calc(var(--bottom) + 122px); }
-  figure { flex-direction: row; padding: 10px 0 10px 10px; max-width: min(100%, 760px); }
-  figure img { max-height: calc(100dvh - 130px); max-width: none; min-width: 0; flex: 0 1 auto; }
-  figcaption { padding: 6px 18px; align-self: flex-end; width: 240px; flex: none; }
+  /* Foto a tutta altezza, testo e pulsante di lato */
+  #memory { padding-block: calc(var(--top) + 2px) var(--bottom); }
+  figure { flex-direction: row; align-items: flex-end; padding: 8px 0 8px 8px; max-width: 100%; }
+  figure img { max-height: calc(100dvh - var(--top) - var(--bottom) - 20px); max-width: calc(100vw - var(--left) - var(--right) - 270px); margin: 0; flex: none; }
+  figcaption { padding: 6px 16px; width: 222px; flex: none; }
   .screen.dim { gap: 12px; }
 }
 @media (orientation: landscape) and (max-height: 460px) {

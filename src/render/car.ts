@@ -158,7 +158,7 @@ export interface CarModel {
   wheels: { steer: THREE.Group; spin: THREE.Group }[];
   brakeLight: THREE.MeshBasicMaterial;
   steering: SteeringWheel;
-  /** Casco e pilone dell'halo: spariscono in prima persona. */
+  /** Casco e halo: spariscono in prima persona. */
   hiddenInCockpit: THREE.Object3D[];
 }
 
@@ -266,7 +266,7 @@ export async function createCar(url: string): Promise<CarModel> {
     new THREE.Vector3(-0.27, 0.72, -0.4), new THREE.Vector3(-0.315, 0.82, -0.22), new THREE.Vector3(-0.31, 0.875, 0.08), new THREE.Vector3(-0.21, 0.895, 0.4),
     new THREE.Vector3(0, 0.895, 0.56), new THREE.Vector3(0.21, 0.895, 0.4), new THREE.Vector3(0.31, 0.875, 0.08), new THREE.Vector3(0.315, 0.82, -0.22), new THREE.Vector3(0.27, 0.72, -0.4),
   ]);
-  add(merge([new THREE.TubeGeometry(halo, 60, 0.0235, 14)]), satin);
+  const haloBar = add(merge([new THREE.TubeGeometry(halo, 60, 0.0235, 14)]), satin);
   const pillar = add(merge([rod([0, 0.62, 0.78], [0, 0.89, 0.55], 0.013, 2.2)]), satin);
   add(merge([-1, 1].map((s) => new RoundedBoxGeometry(0.155, 0.064, 0.075, 5, 0.026).translate(s * 0.55, 0.73, 0.6))), red);
   add(merge([-1, 1].map((s) => new THREE.PlaneGeometry(0.118, 0.04).rotateY(Math.PI).translate(s * 0.55, 0.73, 0.5615))), new THREE.MeshStandardMaterial({ color: '#c9d4dd', roughness: 0.04, metalness: 1 }));
@@ -305,5 +305,5 @@ export async function createCar(url: string): Promise<CarModel> {
     root.add(steer);
     return { steer, spin };
   });
-  return { root, body, wheels, brakeLight, steering, hiddenInCockpit: [helmet, pillar] };
+  return { root, body, wheels, brakeLight, steering, hiddenInCockpit: [helmet, pillar, haloBar] };
 }
