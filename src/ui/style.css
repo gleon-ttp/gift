@@ -1,0 +1,172 @@
+@import '@fontsource-variable/sofia-sans/wght.css';
+@import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
+
+:root {
+  --ink: #15171c;
+  --paper: #f6f3ea;
+  --yellow: #f2c417;
+  --red: #d3201c;
+  --green: #2fd074;
+  --glass: rgb(21 23 28 / 0.62);
+  --tight: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+  --top: max(10px, env(safe-area-inset-top));
+  --right: max(12px, env(safe-area-inset-right));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  --left: max(12px, env(safe-area-inset-left));
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  background: var(--ink);
+  color: var(--paper);
+  font: 500 16px/1.4 'Sofia Sans Variable', system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[hidden] { display: none !important; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; border: 0; background: none; touch-action: none; cursor: pointer; }
+button:focus-visible, label:has(:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 3px; }
+output, #big, .pedal, h1, h2 { font-family: var(--tight); font-variant-numeric: tabular-nums; }
+
+/* ---------- HUD ---------- */
+#hud, #controls { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+body:is([data-phase='lights'], [data-phase='racing'], [data-phase='memory-in'], [data-phase='resuming']) :is(#hud, #controls) { opacity: 1; }
+.clock { position: absolute; top: var(--top); left: var(--left); padding: 6px 12px 9px; background: var(--glass); border-radius: 4px; }
+#time { display: block; font-size: 34px; font-weight: 700; line-height: 1; min-width: 86px; }
+#distance { font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.85; }
+#route { display: flex; gap: 5px; list-style: none; padding: 0; margin-top: 5px; }
+#route li { width: 15px; height: 11px; border: 1.5px solid rgb(246 243 234 / 0.75); border-radius: 1px; transition: background 0.3s, border-color 0.3s; }
+#route li.got { background: var(--yellow); border-color: var(--yellow); }
+.side { position: absolute; top: var(--top); right: var(--right); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#map { width: 128px; height: 82px; background: var(--glass); border-radius: 4px; }
+.tools { display: flex; gap: 6px; }
+.tools button { width: 44px; height: 44px; border-radius: 4px; background: var(--glass); display: grid; place-items: center; }
+#hud .tools button { pointer-events: none; }
+body:is([data-phase='racing'], [data-phase='lights'], [data-phase='resuming']) #hud .tools button { pointer-events: auto; }
+.tools button:active { background: var(--ink); }
+.tools svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+#dash { position: absolute; left: 50%; bottom: calc(var(--bottom) + 156px); translate: -50% 0; width: 232px; padding: 7px 12px 8px; background: var(--glass); border-radius: 6px; }
+#revs { display: flex; gap: 3px; }
+#revs i { flex: 1; height: 6px; border-radius: 1px; background: rgb(246 243 234 / 0.2); }
+#revs i.on { background: var(--green); }
+#revs i.on:nth-child(n + 6) { background: var(--red); }
+#revs i.on:nth-child(n + 10) { background: #5aa7ff; }
+.dash-row { display: flex; align-items: center; justify-content: space-between; height: 52px; margin-top: 4px; }
+#gear { font-size: 54px; font-weight: 800; line-height: 1; width: 30px; text-align: center; color: var(--yellow); }
+.speed { width: 72px; text-align: right; line-height: 1; }
+#speed { display: block; font-size: 38px; font-weight: 700; line-height: 0.85; }
+.speed small { font-size: 12px; opacity: 0.85; }
+#tyres { display: grid; grid-template-columns: 11px 11px; gap: 4px 9px; justify-items: center; align-items: center; height: 48px; width: 34px; }
+#tyres i { width: 9px; height: 20px; border-radius: 2px; background: var(--green); }
+.bars { display: flex; gap: 4px; height: 44px; }
+.bars i { width: 7px; background: linear-gradient(currentColor, currentColor) bottom / 100% calc(var(--v, 0) * 100%) no-repeat rgb(246 243 234 / 0.2); border-radius: 1px; }
+#bar-brake { color: var(--red); }
+#bar-gas { color: var(--green); }
+.steer-track { position: relative; height: 3px; margin-top: 3px; background: rgb(246 243 234 / 0.22); border-radius: 2px; }
+.steer-track i { position: absolute; left: 50%; top: -2px; width: 14px; height: 7px; margin-left: -7px; border-radius: 2px; background: var(--paper); }
+
+#toast { position: absolute; left: 50%; top: calc(var(--top) + 150px); translate: -50% -10px; padding: 8px 14px; border-radius: 4px; background: var(--yellow); color: var(--ink); font-weight: 700; white-space: nowrap; opacity: 0; transition: opacity 0.25s, translate 0.25s; }
+#toast.show { opacity: 1; translate: -50% 0; }
+#big { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-size: 104px; font-weight: 800; line-height: 1; text-shadow: 0 2px 18px rgb(21 23 28 / 0.6); }
+
+/* ---------- Comandi ---------- */
+#controls > * { pointer-events: none; }
+body:is([data-phase='racing'], [data-phase='lights'], [data-phase='resuming']) #controls > * { pointer-events: auto; }
+#steer-zone, #pedal-zone { position: absolute; bottom: 0; height: 40%; touch-action: none; }
+#steer-zone { left: 0; width: 48%; }
+#pedal-zone { right: 0; width: 52%; }
+body.tilt #steer-zone { display: none; }
+body.tilt #pedal-zone { width: 100%; }
+.pedal { position: absolute; bottom: var(--bottom); display: grid; place-items: end center; padding-bottom: 10px; border-radius: 8px; background: var(--glass); border: 2px solid rgb(246 243 234 / 0.5); font-size: 23px; font-weight: 700; transition: transform 0.06s; }
+.pedal.on { transform: translateY(4px) scaleY(0.97); }
+#gas { right: var(--right); width: 92px; height: 138px; }
+#brake { right: calc(var(--right) + 102px); width: 82px; height: 104px; }
+#gas.on { background: rgb(47 208 116 / 0.75); border-color: var(--green); color: var(--ink); }
+#brake.on { background: rgb(211 32 28 / 0.85); border-color: #ff6a60; }
+body.tilt #gas { width: 128px; }
+body.tilt #brake { right: auto; left: var(--left); width: 128px; height: 138px; }
+.rail { position: absolute; left: var(--left); bottom: calc(var(--bottom) + 26px); width: 170px; height: 62px; border-radius: 31px; background: var(--glass); border: 2px solid rgb(246 243 234 / 0.5); display: grid; place-items: center; }
+#steer-knob { width: 50px; height: 50px; border-radius: 50%; background: var(--paper); }
+#steer-zone.on #steer-knob { background: var(--yellow); }
+#steer-zone span { position: absolute; left: var(--left); bottom: var(--bottom); width: 170px; text-align: center; font-size: 14px; line-height: 20px; }
+.paddle { display: none; position: absolute; bottom: calc(var(--bottom) + 150px); width: 64px; height: 56px; border-radius: 8px; background: var(--glass); border: 2px solid var(--yellow); font: 800 34px/1 var(--tight); }
+.paddle:active { background: var(--yellow); color: var(--ink); }
+body.manual .paddle { display: block; }
+#shift-down { left: var(--left); }
+#shift-up { right: var(--right); }
+
+/* ---------- Schermate ---------- */
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--top) + 18px) max(20px, var(--right)) calc(var(--bottom) + 6px) max(20px, var(--left)); }
+.screen.dim { background: rgb(21 23 28 / 0.8); justify-content: center; align-items: center; gap: 16px; }
+#menu, #finish { background: linear-gradient(rgb(21 23 28 / 0.62), rgb(21 23 28 / 0) 46%); }
+h1 { font-size: clamp(64px, 21vw, 92px); font-weight: 800; line-height: 0.82; letter-spacing: -0.02em; max-width: 5ch; text-shadow: 0 2px 24px rgb(21 23 28 / 0.35); }
+header p { max-width: 30ch; margin-top: 12px; font-size: 17px; text-shadow: 0 1px 10px rgb(21 23 28 / 0.85); text-wrap: pretty; }
+.panel { width: 100%; max-width: 440px; margin: 0 auto; padding: 14px; border-radius: 10px; background: rgb(21 23 28 / 0.86); }
+.primary { width: 100%; min-height: 56px; border-radius: 6px; background: var(--yellow); color: var(--ink); font-size: 20px; font-weight: 750; }
+.primary:active { background: #ffdb52; }
+.primary:disabled { background: #6d6a5c; color: var(--paper); }
+.plain { min-height: 44px; padding: 0 16px; text-decoration: underline; text-underline-offset: 4px; }
+#best { text-align: center; font-size: 14px; margin-top: 8px; }
+#best:empty { display: none; }
+.options { display: grid; gap: 8px; margin-top: 12px; }
+.choice { border: 0; padding: 0; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.choice legend { float: left; flex: 1; font-size: 15px; }
+.choice label { position: relative; }
+.choice input { position: absolute; opacity: 0; inset: 0; }
+.choice span { display: grid; place-items: center; min-height: 40px; padding: 0 11px; border-radius: 5px; background: rgb(246 243 234 / 0.1); font-size: 15px; }
+.choice input:checked + span { background: var(--paper); color: var(--ink); font-weight: 650; }
+body:not(.tilt) #opt-feel { display: none; }
+
+figure { background: var(--paper); color: var(--ink); padding: 10px 10px 0; border-radius: 3px; max-width: min(100%, 520px); max-height: calc(100% - 80px); display: flex; flex-direction: column; min-height: 0; animation: arrive 0.4s cubic-bezier(0.2, 0.9, 0.3, 1); }
+figure img { display: block; max-width: 100%; min-height: 0; flex: 0 1 auto; object-fit: contain; max-height: 62vh; max-height: 62dvh; margin: 0 auto; background: #d9d5c8; }
+figure img.broken { display: none; }
+figcaption { padding: 12px 6px 14px; }
+figcaption h2 { font-size: 30px; font-weight: 800; line-height: 1; }
+figcaption p { font-size: 17px; margin-top: 4px; text-wrap: pretty; }
+#memory .primary, #pause .primary { max-width: 440px; }
+@keyframes arrive { from { opacity: 0; transform: translateY(26px); } }
+#pause h2 { font-size: 56px; font-weight: 800; line-height: 1; }
+#pause-note:empty { display: none; }
+#pause-note { max-width: 34ch; text-align: center; }
+#finish h2 { font-size: 44px; font-weight: 800; line-height: 0.9; text-shadow: 0 2px 20px rgb(21 23 28 / 0.6); }
+#finish-time { display: block; font-size: 92px; font-weight: 800; line-height: 0.95; color: var(--yellow); text-shadow: 0 2px 20px rgb(21 23 28 / 0.6); }
+#gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; margin-bottom: 12px; }
+#gallery:empty { display: none; }
+#gallery button { aspect-ratio: 1; padding: 0; border-radius: 3px; overflow: hidden; background: #3a3d44; font: 700 20px var(--tight); }
+#gallery img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+
+/* ---------- Telefono in orizzontale (posizione da volante) ---------- */
+@media (orientation: landscape) {
+  .screen:not(.dim) { flex-direction: row; align-items: flex-end; gap: 20px; }
+  .screen header { align-self: flex-start; }
+  h1 { font-size: clamp(56px, 11vw, 120px); }
+  .panel { margin: 0; flex: 0 0 min(400px, 50%); padding: 12px; }
+  .options { gap: 5px; margin-top: 8px; }
+  #dash { bottom: auto; top: var(--top); }
+  #toast { top: calc(var(--top) + 100px); }
+  #big { top: 32%; }
+  #brake, #gas, body.tilt #brake, body.tilt #gas { height: 112px; }
+  #controls > #steer-zone, #controls > #pedal-zone { height: 62%; }
+  body.tilt #gas, body.tilt #brake { width: 104px; }
+  .paddle { bottom: calc(var(--bottom) + 122px); }
+  figure { flex-direction: row; padding: 10px 0 10px 10px; max-width: min(100%, 760px); }
+  figure img { max-height: calc(100dvh - 130px); max-width: none; min-width: 0; flex: 0 1 auto; }
+  figcaption { padding: 6px 18px; align-self: flex-end; width: 240px; flex: none; }
+  .screen.dim { gap: 12px; }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .choice span { min-height: 36px; }
+  .primary { min-height: 48px; }
+  #finish-time { font-size: 80px; }
+  #pause h2 { font-size: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition-duration: 0.01s !important; }
+}

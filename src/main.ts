@@ -1,0 +1,461 @@
+import * as THREE from 'three';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import './ui/style.css';
+import { EventBus } from './ecs/events';
+import { World } from './ecs/world';
+import { loadImage, loadMemories, type Memory } from './game/memories';
+import { Checkpoint, DriverInput, LapProgress, PreviousPose, RaceState, type GameEvents } from './game/state';
+import { VehicleState, placeOnTrack } from './physics/vehicle';
+import { createCar } from './render/car';
+import { Scenery } from './render/scenery';
+import { Sky } from './render/sky';
+import { TrackMesh } from './render/trackMesh';
+import { AudioSystem } from './systems/audio';
+import { InputSystem, TILT_RANGE, type TiltFeel } from './systems/input';
+import { FIXED_DT, RaceDirector, RaceRulesSystem, VehicleSystem } from './systems/simulation';
+import { CAMERA_MODES, CameraSystem, CarViewSystem, ParticleSystem, RenderPose, type CameraMode } from './systems/view';
+import { buildTrack } from './track/track';
+import { formatTime } from './ui/format';
+import { $, HudSystem } from './ui/hud';
+
+interface Settings {
+  steer: 'tilt' | 'touch';
+  gears: 'auto' | 'manual';
+  assists: 'on' | 'off';
+  feel: TiltFeel;
+  camera: CameraMode;
+  sound: boolean;
+  best: number | null;
+}
+
+const isPhone = matchMedia('(pointer: coarse)').matches;
+const DEFAULTS: Settings = { steer: isPhone ? 'tilt' : 'touch', gears: 'auto', assists: 'on', feel: 'normale', camera: 'cockpit', sound: true, best: null };
+const STORE = 'giro-lungo';
+
+function loadSettings(): Settings {
+  try {
+    const s = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Settings>) };
+    if (!(s.feel in TILT_RANGE)) s.feel = DEFAULTS.feel;
+    if (!CAMERA_MODES.includes(s.camera)) s.camera = DEFAULTS.camera;
+    return s;
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+const settings = loadSettings();
+const save = (): void => {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(settings));
+  } catch {
+    /* navigazione privata: si gioca lo stesso */
+  }
+};
+
+async function boot(): Promise<void> {
+  const params = new URLSearchParams(location.search);
+  const track = buildTrack();
+  const race = new RaceState();
+  const events = new EventBus<GameEvents>();
+  const world = new World();
+  const carId = world.create(new VehicleState(), new DriverInput(), new PreviousPose(), new LapProgress(), new RenderPose());
+  const car = world.get(carId, VehicleState);
+
+  // ---------- Grafica ----------
+  const canvas = $<HTMLCanvasElement>('view');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.4, 3200);
+  const sky = new Sky(scene);
+  const base = import.meta.env.BASE_URL;
+  // I font servono ai disegni su canvas (volante, gomme, livrea): meglio averli prima.
+  await Promise.race([Promise.all(['700', '800'].map((w) => document.fonts.load(`${w} 40px "Sofia Sans Extra Condensed Variable"`))), new Promise((r) => setTimeout(r, 2500))]);
+  const [model, asphalt, sphere] = await Promise.all([
+    createCar(`${base}models/car.glb`),
+    new THREE.TextureLoader().loadAsync(`${base}textures/asphalt.jpg`),
+    new HDRLoader().loadAsync(`${base}textures/sky.hdr`),
+  ]);
+  const trackMesh = new TrackMesh(track, asphalt);
+  const scenery = new Scenery(track);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromEquirectangular(sphere).texture;
+  pmrem.dispose();
+  sphere.dispose();
+  model.root.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
+      o.material.envMap = env;
+      // Il carbonio satinato riflette poco; la vernice è lucida.
+      o.material.envMapIntensity = o.material.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.05 ? 0.22 : 0.7;
+    }
+  });
+  scene.add(trackMesh.group, scenery.group, model.root);
+
+  // ---------- Sistemi ----------
+  const director = new RaceDirector(world, carId, track, race, events);
+  const input = new InputSystem(race, {
+    steerZone: $('steer-zone'),
+    steerKnob: $('steer-knob'),
+    pedalZone: $('pedal-zone'),
+    brake: $('brake'),
+    gas: $('gas'),
+  });
+  const cameraRig = new CameraSystem(camera, track, race, sky, model);
+  const particles = new ParticleSystem(race);
+  const audio = new AudioSystem(race);
+  scene.add(particles.points);
+  cameraRig.mode = settings.camera;
+  audio.muted = !settings.sound;
+  race.autopilot = params.has('auto');
+  world.addSystem(new VehicleSystem(track, race, events));
+  world.addSystem(new RaceRulesSystem(track, race, events, director));
+  world.addSystem(director);
+  world.addSystem(input);
+  world.addSystem(new CarViewSystem(track, race, model, sky, trackMesh));
+  world.addSystem(particles);
+  world.addSystem(cameraRig);
+  world.addSystem(new HudSystem(track, race));
+  world.addSystem(audio);
+
+  // ---------- Ricordi ----------
+  const memories = await loadMemories(import.meta.env.BASE_URL);
+  const photos = new Map<Memory, Promise<HTMLImageElement | null>>();
+  memories.forEach((memory, order) => {
+    world.create(new Checkpoint(order, memory.at, memory));
+    const gate = scenery.addPhotoGate(memory.at);
+    const photo = loadImage(memory.url);
+    photos.set(memory, photo);
+    void photo.then((img) => gate.setPhoto(img));
+    $('route').append(document.createElement('li'));
+  });
+  const marks = [...$('route').children];
+  const km = (track.length / 1000).toFixed(0);
+  const words = ['', 'un ricordo', 'due ricordi', 'tre ricordi', 'quattro ricordi', 'cinque ricordi'];
+  const many = words[memories.length] ?? `${memories.length} ricordi`;
+  $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${memories.length ? `, con ${many} lungo la strada` : ''}.`;
+
+  // ---------- Schermate ----------
+  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu') };
+  const show = (name: keyof typeof screens | null): void => {
+    for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
+    if (name && name !== 'menu') screens[name].querySelector<HTMLButtonElement>('.primary')?.focus({ preventScroll: true });
+  };
+  let toastTimer = 0;
+  const toast = (text: string, ms = 2200): void => {
+    $('toast').textContent = text;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => $('toast').classList.remove('show'), ms);
+  };
+  let bigTimer = 0;
+  const big = (text: string, ms = 0): void => {
+    $('big').textContent = text;
+    clearTimeout(bigTimer);
+    if (ms) bigTimer = window.setTimeout(() => ($('big').textContent = ''), ms);
+  };
+  const best = (): void => {
+    $('best').textContent = settings.best ? `Il tuo record: ${formatTime(settings.best)}` : '';
+  };
+
+  const applySettings = (): void => {
+    input.tilt = settings.steer === 'tilt';
+    input.feel = settings.feel;
+    race.assists = settings.assists === 'on';
+    car.manual = settings.gears === 'manual';
+    document.body.classList.toggle('tilt', input.tilt);
+    document.body.classList.toggle('manual', car.manual);
+    $('btn-sound').textContent = settings.sound ? 'Togli il suono' : 'Attiva il suono';
+    for (const key of ['steer', 'gears', 'assists', 'feel'] as const) {
+      const el = document.querySelector<HTMLInputElement>(`input[name="${key}"][value="${settings[key]}"]`);
+      if (el) el.checked = true;
+    }
+  };
+  document.querySelectorAll<HTMLInputElement>('.options input').forEach((el) =>
+    el.addEventListener('change', () => {
+      Object.assign(settings, { [el.name]: el.value });
+      save();
+      applySettings();
+    }),
+  );
+  applySettings();
+  best();
+
+  let photoRequest = 0;
+  let galleryOpen = false;
+  const openPhoto = async (memory: Memory): Promise<void> => {
+    const request = ++photoRequest;
+    const img = $<HTMLImageElement>('memory-photo');
+    $('memory-title').textContent = memory.title;
+    $('memory-caption').textContent = memory.caption;
+    img.classList.add('broken');
+    $('btn-resume').textContent = galleryOpen ? 'Chiudi' : 'Riprendi gara';
+    show('memory');
+    const photo = await photos.get(memory);
+    if (request !== photoRequest || !photo) return;
+    img.src = photo.src;
+    img.alt = memory.caption || memory.title;
+    img.classList.remove('broken');
+  };
+
+  // ---------- Eventi di gioco ----------
+  let wakeLock: WakeLockSentinel | null = null;
+  const keepAwake = async (): Promise<void> => {
+    try {
+      if (!wakeLock || wakeLock.released) wakeLock = (await navigator.wakeLock?.request('screen')) ?? null;
+    } catch {
+      /* non disponibile o batteria scarica */
+    }
+  };
+  events.on('phase', ({ to }) => {
+    document.body.dataset.phase = to;
+    cameraRig.resize(window.innerWidth, window.innerHeight);
+    if (to === 'racing' || to === 'lights') void keepAwake();
+    if (to === 'memory' || to === 'paused' || to === 'finished') input.reset();
+    if (to === 'racing') show(null);
+  });
+  events.on('light', ({ on }) => {
+    scenery.setLights(on);
+    if (on > 0) audio.blip(440);
+  });
+  events.on('go', () => {
+    scenery.setLights(0, true);
+    audio.blip(880, 0.4);
+    big('Via!', 900);
+  });
+  events.on('checkpoint', ({ checkpoint, total }) => {
+    marks[checkpoint.order]?.classList.add('got');
+    toast(`Ricordo ${checkpoint.order + 1} di ${total}`);
+    audio.chime();
+    navigator.vibrate?.(30);
+  });
+  events.on('memory', ({ checkpoint }) => {
+    galleryOpen = false;
+    void openPhoto(checkpoint.memory);
+  });
+  events.on('countdown', ({ left }) => {
+    show(null);
+    big(left > 0 ? String(left) : '', 0);
+    audio.blip(left > 0 ? 440 : 880, 0.12, 0.12);
+  });
+  events.on('impact', ({ speed }) => {
+    cameraRig.jolt(speed);
+    audio.thud(speed);
+    navigator.vibrate?.(Math.min(80, 20 + speed * 3));
+  });
+  events.on('finish', ({ time }) => {
+    const record = settings.best === null || time < settings.best;
+    const before = settings.best;
+    if (!race.autopilot && record) {
+      settings.best = time;
+      save();
+    }
+    $('finish-time').textContent = formatTime(time);
+    $('finish-note').textContent = record ? (before ? `Nuovo record: ${formatTime(before - time)} meglio di prima.` : `${km} chilometri tutti d'un fiato.`) : `Il record resta ${formatTime(before!)}.`;
+    $('gallery').replaceChildren(
+      ...memories.map((m, i) => {
+        const b = document.createElement('button');
+        b.setAttribute('aria-label', `Rivedi: ${m.title}`);
+        b.textContent = String(i + 1);
+        void photos.get(m)?.then((img) => {
+          if (!img) return;
+          const thumb = new Image();
+          thumb.src = img.src;
+          thumb.alt = '';
+          b.replaceChildren(thumb);
+        });
+        b.addEventListener('click', () => {
+          galleryOpen = true;
+          void openPhoto(m);
+        });
+        return b;
+      }),
+    );
+    big('Traguardo!', 1500);
+    audio.chime();
+    setTimeout(() => race.phase === 'finished' && show('finish'), 1700);
+  });
+
+  // ---------- Pulsanti ----------
+  const goFullscreen = async (): Promise<void> => {
+    if (!isPhone || document.fullscreenElement) return;
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      // Android: blocca lo schermo com'è, così girare il "volante" non ruota la pagina.
+      const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
+      await o.lock?.(o.type);
+    } catch {
+      /* iPhone: niente schermo intero via web, ci pensa la pausa su rotazione */
+    }
+  };
+  const start = async (): Promise<void> => {
+    audio.unlock();
+    const button = $<HTMLButtonElement>('btn-start');
+    if (settings.steer === 'tilt') {
+      button.disabled = true;
+      // Entrambe nel tocco dell'utente, prima di qualsiasi attesa: dopo, il browser le rifiuta.
+      const permission = input.enableTilt();
+      void goFullscreen();
+      const ok = await permission;
+      button.disabled = false;
+      if (!ok) {
+        // Ripiego per questa partita; la preferenza resta salvata.
+        input.tilt = false;
+        document.body.classList.remove('tilt');
+      }
+      begin();
+      if (!ok) toast(isPhone ? 'Sensore non disponibile: sterza col pollice' : 'Sterza con le frecce o col mouse', 4500);
+    } else {
+      void goFullscreen();
+      begin();
+    }
+  };
+  const begin = (): void => {
+    show(null);
+    marks.forEach((m) => m.classList.remove('got'));
+    input.reset();
+    cameraRig.reset();
+    director.start();
+  };
+  const resume = (): void => {
+    audio.unlock();
+    if (galleryOpen) {
+      galleryOpen = false;
+      show('finish');
+      return;
+    }
+    photoRequest++;
+    show(null);
+    director.resume();
+  };
+  const pause = (note = ''): void => {
+    director.pause();
+    if (race.phase !== 'paused') return;
+    big('');
+    $('pause-note').textContent = note;
+    show('pause');
+  };
+  $('btn-start').addEventListener('click', () => void start());
+  $('btn-again').addEventListener('click', () => void start());
+  $('btn-resume').addEventListener('click', resume);
+  $('btn-continue').addEventListener('click', resume);
+  $('btn-pause').addEventListener('click', () => pause());
+  $('btn-recover').addEventListener('click', () => {
+    director.recover();
+    cameraRig.reset();
+  });
+  $('btn-camera').addEventListener('click', () => {
+    cameraRig.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(cameraRig.mode) + 1) % CAMERA_MODES.length]!;
+    settings.camera = cameraRig.mode;
+    save();
+    cameraRig.reset();
+    toast({ cockpit: 'Prima persona', chase: "Sopra l'auto", onboard: 'Camera di bordo' }[cameraRig.mode], 1200);
+  });
+  $('btn-sound').addEventListener('click', () => {
+    settings.sound = !settings.sound;
+    audio.muted = !settings.sound;
+    save();
+    applySettings();
+  });
+  $('btn-quit').addEventListener('click', () => {
+    director.toGrid();
+    director.setPhase('menu');
+    best();
+    applySettings();
+    show('menu');
+  });
+  for (const [id, by] of [['shift-down', -1], ['shift-up', 1]] as const)
+    $(id).addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      input.shift(by);
+    });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (race.phase === 'paused') resume();
+      else pause();
+    } else if (e.code === 'KeyC') $('btn-camera').click();
+    else if (e.code === 'KeyR') $('btn-recover').click();
+  });
+  for (const type of ['gesturestart', 'contextmenu', 'dblclick', 'touchmove'])
+    document.addEventListener(type, (e) => e.cancelable && e.preventDefault(), { passive: false });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pause();
+      audio.suspend();
+    }
+  });
+  // Se lo schermo gira mentre si sterza, lo zero del volante cambia: meglio fermarsi un attimo.
+  const rotated = (): void => {
+    if (input.tilt && race.phase === 'racing') pause('Lo schermo si è girato. Rimetti il telefono com\'era e riparti. Se capita spesso, scegli la risposta «Pronta»: basta inclinarlo meno.');
+  };
+  if (screen.orientation) screen.orientation.addEventListener('change', rotated);
+  else window.addEventListener('orientationchange', rotated);
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    pause('La grafica si è interrotta. Ricarica la pagina per continuare.');
+  });
+
+  // ---------- Risoluzione adattiva ----------
+  const maxRatio = Math.min(window.devicePixelRatio || 1, 2);
+  let ratio = params.has('dpr') ? Number(params.get('dpr')) : maxRatio;
+  const resize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(w, h, false);
+    cameraRig.resize(w, h);
+  };
+  window.addEventListener('resize', resize);
+  resize();
+  let slow = 0;
+  const adapt = (dt: number): void => {
+    if (race.phase !== 'racing' || params.has('dpr') || dt > 0.2) return;
+    slow = Math.max(0, slow + (dt > 1 / 45 ? 1 : -0.6));
+    if (slow < 45) return;
+    slow = 0;
+    if (ratio > 1) {
+      ratio = Math.max(1, ratio - 0.25);
+      resize();
+    } else if (sky.sun.castShadow) sky.sun.castShadow = false;
+  };
+
+  // ---------- Ciclo principale ----------
+  director.toGrid();
+  let last = performance.now();
+  let acc = 0;
+  const boost = Math.max(1, Number(params.get('auto')) || 1); // solo collaudo: ?auto=8
+  const frame = (now: number): void => {
+    const real = (now - last) / 1000;
+    last = now;
+    const dt = Math.min(0.1, Math.max(0, real));
+    if (director.simulating) {
+      acc += dt * race.timeScale * (race.autopilot ? boost : 1);
+      while (acc >= FIXED_DT) {
+        world.run('fixed', FIXED_DT);
+        acc -= FIXED_DT;
+        if (!director.simulating) acc = 0;
+      }
+      race.alpha = acc / FIXED_DT;
+    }
+    world.run('frame', dt);
+    renderer.render(scene, camera);
+    adapt(real);
+  };
+  document.body.dataset.phase = 'menu';
+  const startButton = $<HTMLButtonElement>('btn-start');
+  startButton.disabled = false;
+  startButton.textContent = 'In griglia';
+  renderer.setAnimationLoop(frame);
+
+  // Appiglio per i test end-to-end (solo con ?auto).
+  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, placeOnTrack, lap: world.get(carId, LapProgress), input } });
+}
+
+boot().catch((err: unknown) => {
+  console.error(err);
+  const b = $<HTMLButtonElement>('btn-start');
+  b.textContent = 'Grafica 3D non disponibile su questo browser';
+});
