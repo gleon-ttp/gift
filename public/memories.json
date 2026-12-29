@@ -5,6 +5,11 @@
       "caption": "Ti ho fatto questo piccolo pensiero perché il tuo regalo, purtroppo, è ancora in transito. Prova a giocarci e dimmi cosa ne pensi.",
       "at": 0.035
     },
+    {
+      "title": "Si parte!",
+      "caption": "Questo è un viaggio tra le foto che ho di te nel mio telefono. Lo facciamo insieme, per il tuo compleanno: vediamo cosa salta fuori!",
+      "at": 0.116
+    },
     { "file": "foto-1.jpg", "caption": "Qua fai un po' lo scemo…", "at": 0.174 },
     { "file": "foto-2.jpg", "caption": "Qui alla mia laurea (belli anche)", "at": 0.33 },
     { "file": "foto-3.jpg", "caption": "Qui balliamo Samba do Brasil per la tua maturità", "at": 0.472 },

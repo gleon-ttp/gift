@@ -59,10 +59,10 @@ describe('memories.json', () => {
     expect(m.map((x) => [x.title, x.heading, x.url === ''])).toEqual([['Messaggio', 'Ciao', true], ['Ricordo 1', '', false]]);
     expect(parseFinale(null).greeting).not.toBe('');
   });
-  it('il file pubblicato ha il messaggio, sei foto con didascalia e gli auguri', () => {
+  it('il file pubblicato ha i due messaggi, sei foto con didascalia e gli auguri', () => {
     const raw: unknown = JSON.parse(readFileSync('public/memories.json', 'utf8'));
     const m = parseMemories(raw, './');
-    expect(m.map((x) => x.file)).toEqual(['', ...[1, 2, 3, 4, 5, 6].map((i) => `foto-${i}.jpg`)]);
+    expect(m.map((x) => x.file)).toEqual(['', '', ...[1, 2, 3, 4, 5, 6].map((i) => `foto-${i}.jpg`)]);
     expect(m.every((x) => x.caption !== '')).toBe(true);
     expect(parseFinale(raw).greeting).toMatch(/buon compleanno/);
   });
