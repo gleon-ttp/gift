@@ -1,4 +1,4 @@
-# Il giro lungo
+# Buongiorno Francesco, ti stiamo aspettando in pista
 
 Formula 1 in 3D per il telefono: un solo giro di 13 km, dall'alba al tramonto, con sei ricordi lungo la strada.
 

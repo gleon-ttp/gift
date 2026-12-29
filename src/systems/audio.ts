@@ -7,6 +7,64 @@ import { BIRTHDAY, memoryTune, playTune } from './music';
 /** Regime a cui sono "registrati" i cicli del motore. */
 const REF_RPM = 7000;
 
+interface Sounds {
+  noise: AudioBuffer;
+  crackle: AudioBuffer;
+  pull: AudioBuffer;
+  coast: AudioBuffer;
+  kerb: AudioBuffer;
+}
+
+function makeSounds(): Sounds {
+  const buffer = (seconds: number, fill: (d: Float32Array, rate: number) => void): AudioBuffer => {
+    const b = new AudioBuffer({ length: Math.round(48000 * seconds), sampleRate: 48000 });
+    fill(b.getChannelData(0), 48000);
+    return b;
+  };
+  const noise = buffer(2, (d) => d.forEach((_, i) => (d[i] = Math.random() * 2 - 1)));
+  const crackle = buffer(1.6, (d, rate) => {
+    for (let k = 0; k < 90; k++) {
+      const at = Math.floor(Math.random() ** 0.8 * (d.length - 900));
+      const level = Math.random() * (1 - at / d.length);
+      for (let i = 0; i < 700; i++) d[at + i]! += (Math.random() * 2 - 1) * level * Math.exp(-i / (rate * 0.0018));
+    }
+  });
+
+  const revs = 48;
+  const seconds = (revs * 60) / REF_RPM;
+  const engine = (sharp: boolean): AudioBuffer =>
+    buffer(seconds, (d, rate) => {
+      const bangs = revs * 3;
+      // Ogni cilindro ha la sua voce: è questa irregolarità che toglie l'effetto "ronzio".
+      const cylinder = [1, 0.86, 1.08, 0.92, 1.12, 0.8];
+      const span = Math.floor(rate * 0.03);
+      for (let k = 0; k < bangs; k++) {
+        const from = (k / bangs + (Math.random() - 0.5) * (sharp ? 0.0002 : 0.0007)) * d.length + d.length;
+        const level = cylinder[k % 6]! * (sharp ? 0.93 + Math.random() * 0.14 : 0.45 + Math.random() * 0.75);
+        for (let i = 0; i < span; i++) {
+          const t = i / rate;
+          const body = Math.sin(2 * Math.PI * 175 * t) * Math.exp(-t * 95) + 0.75 * Math.sin(2 * Math.PI * 395 * t + 0.4) * Math.exp(-t * 170);
+          const edge = sharp ? 0.95 * Math.sin(2 * Math.PI * 930 * t) * Math.exp(-t * 420) + (Math.random() - 0.5) * 0.7 * Math.exp(-t * 900) : (Math.random() - 0.5) * 0.25 * Math.exp(-t * 300);
+          d[Math.floor(from + i) % d.length]! += (body + edge) * level;
+        }
+      }
+      let peak = 0;
+      for (const v of d) peak = Math.max(peak, Math.abs(v));
+      d.forEach((v, i) => (d[i] = Math.tanh((v / peak) * (sharp ? 2.6 : 1.5)) * 0.8));
+    });
+  // Denti del cordolo: colpi sordi ma con abbastanza medi da uscire anche dalle casse di un iPad
+  const kerb = buffer(0.4, (d, rate) => {
+    for (let k = 0; k < 8; k++) {
+      const level = 0.75 + Math.random() * 0.5;
+      for (let i = 0; i < rate * 0.05; i++) {
+        const t = i / rate;
+        d[Math.floor((k / 8) * d.length + i) % d.length]! += level * (Math.sin(2 * Math.PI * 145 * t) * Math.exp(-t * 60) + 0.6 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t * 110) + (Math.random() - 0.5) * 0.5 * Math.exp(-t * 240));
+      }
+    }
+  });
+  return { noise, crackle, pull: engine(true), coast: engine(false), kerb };
+}
+
 /**
  * Motore, freni, cordoli, vento e fuochi generati al volo: nessun file audio da scaricare.
  * Il motore è un V6 simulato scoppio per scoppio, in due versioni (gas aperto e in rilascio) che si incrociano.
@@ -19,6 +77,7 @@ export class AudioSystem implements System {
   private drive!: GainNode;
   private effects!: GainNode;
   private tune: GainNode | null = null;
+  private sounds: Sounds | null = null;
   private noise!: AudioBuffer;
   private crackle!: AudioBuffer;
   private pull!: { src: AudioBufferSourceNode; gain: GainNode };
@@ -62,7 +121,15 @@ export class AudioSystem implements System {
     void this.ctx?.suspend();
   }
 
+  /** Calcola i suoni durante il caricamento: farlo al tocco ruberebbe tempo alla partenza. */
+  prepare(): void {
+    if (typeof AudioBuffer === 'undefined') return;
+    this.sounds ??= makeSounds();
+  }
+
   private build(): void {
+    this.prepare();
+    const sounds = this.sounds!;
     const ctx = new AudioContext();
     const out = ctx.createDynamicsCompressor();
     out.threshold.value = -16;
@@ -77,11 +144,6 @@ export class AudioSystem implements System {
     this.effects.gain.value = this.silent ? 0 : 1;
     this.effects.connect(out);
 
-    const buffer = (seconds: number, fill: (d: Float32Array, rate: number) => void): AudioBuffer => {
-      const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
-      fill(b.getChannelData(0), ctx.sampleRate);
-      return b;
-    };
     const loop = (b: AudioBuffer, to: AudioNode): { src: AudioBufferSourceNode; gain: GainNode } => {
       const src = ctx.createBufferSource();
       const gain = ctx.createGain();
@@ -92,44 +154,16 @@ export class AudioSystem implements System {
       src.start();
       return { src, gain };
     };
-    this.noise = buffer(2, (d) => d.forEach((_, i) => (d[i] = Math.random() * 2 - 1)));
-    this.crackle = buffer(1.6, (d, rate) => {
-      for (let k = 0; k < 90; k++) {
-        const at = Math.floor(Math.random() ** 0.8 * (d.length - 900));
-        const level = Math.random() * (1 - at / d.length);
-        for (let i = 0; i < 700; i++) d[at + i]! += (Math.random() * 2 - 1) * level * Math.exp(-i / (rate * 0.0018));
-      }
-    });
+    this.noise = sounds.noise;
+    this.crackle = sounds.crackle;
 
     // ---------- Motore ----------
-    const revs = 48;
-    const seconds = (revs * 60) / REF_RPM;
-    const engine = (sharp: boolean): AudioBuffer =>
-      buffer(seconds, (d, rate) => {
-        const bangs = revs * 3;
-        // Ogni cilindro ha la sua voce: è questa irregolarità che toglie l'effetto "ronzio".
-        const cylinder = [1, 0.86, 1.08, 0.92, 1.12, 0.8];
-        const span = Math.floor(rate * 0.03);
-        for (let k = 0; k < bangs; k++) {
-          const from = (k / bangs + (Math.random() - 0.5) * (sharp ? 0.0002 : 0.0007)) * d.length + d.length;
-          const level = cylinder[k % 6]! * (sharp ? 0.93 + Math.random() * 0.14 : 0.45 + Math.random() * 0.75);
-          for (let i = 0; i < span; i++) {
-            const t = i / rate;
-            const body = Math.sin(2 * Math.PI * 175 * t) * Math.exp(-t * 95) + 0.75 * Math.sin(2 * Math.PI * 395 * t + 0.4) * Math.exp(-t * 170);
-            const edge = sharp ? 0.95 * Math.sin(2 * Math.PI * 930 * t) * Math.exp(-t * 420) + (Math.random() - 0.5) * 0.7 * Math.exp(-t * 900) : (Math.random() - 0.5) * 0.25 * Math.exp(-t * 300);
-            d[Math.floor(from + i) % d.length]! += (body + edge) * level;
-          }
-        }
-        let peak = 0;
-        for (const v of d) peak = Math.max(peak, Math.abs(v));
-        d.forEach((v, i) => (d[i] = Math.tanh((v / peak) * (sharp ? 2.6 : 1.5)) * 0.8));
-      });
     this.tone = ctx.createBiquadFilter();
     this.tone.type = 'lowpass';
     this.tone.Q.value = 0.8;
     this.tone.connect(this.drive);
-    this.pull = loop(engine(true), this.tone);
-    this.coast = loop(engine(false), this.tone);
+    this.pull = loop(sounds.pull, this.tone);
+    this.coast = loop(sounds.coast, this.tone);
     const osc = ctx.createOscillator();
     const whistle = ctx.createGain();
     whistle.gain.value = 0;
@@ -151,17 +185,8 @@ export class AudioSystem implements System {
     this.tyres = hiss('bandpass', 1150, 5);
     this.brakes = hiss('bandpass', 3100, 4);
     this.grit = hiss('lowpass', 900, 0.4);
-    // Denti del cordolo: colpi sordi ma con abbastanza medi da uscire anche dalle casse di un iPad
     this.kerb = loop(
-      buffer(0.4, (d, rate) => {
-        for (let k = 0; k < 8; k++) {
-          const level = 0.75 + Math.random() * 0.5;
-          for (let i = 0; i < rate * 0.05; i++) {
-            const t = i / rate;
-            d[Math.floor((k / 8) * d.length + i) % d.length]! += level * (Math.sin(2 * Math.PI * 145 * t) * Math.exp(-t * 60) + 0.6 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t * 110) + (Math.random() - 0.5) * 0.5 * Math.exp(-t * 240));
-          }
-        }
-      }),
+      sounds.kerb,
       this.drive,
     );
     this.ctx = ctx;

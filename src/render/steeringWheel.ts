@@ -53,6 +53,8 @@ export class SteeringWheel {
 
     // Schermo
     this.screen = canvasTexture(512, 304, () => undefined, false);
+    this.screen.generateMipmaps = false;
+    this.screen.minFilter = THREE.LinearFilter;
     const lcd = add(new THREE.PlaneGeometry(0.094, 0.0558).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: this.screen, toneMapped: false }));
     lcd.position.set(0, 0.024, -0.0069);
 
@@ -237,8 +239,8 @@ export class SteeringWheel {
       for (let i = 0; i < 15; i++) this.leds.setColorAt(i, LED.set(i >= lit ? '#1d1f22' : i < 5 ? '#23f07a' : i < 10 ? '#ff2a20' : '#4b8dff'));
       this.leds.instanceColor!.needsUpdate = true;
     }
-    // Lo schermo si ridisegna solo quando cambia qualcosa di leggibile, al massimo 10 volte al secondo.
-    const stamp = `${d.gear}|${Math.floor(d.time * 10)}|${d.time > 0 ? '' : d.speed}`;
+    // Lo schermo si ridisegna solo quando cambia qualcosa di leggibile, al massimo 5 volte al secondo.
+    const stamp = `${d.gear}|${Math.floor(d.time * 5)}|${d.time > 0 ? '' : d.speed}`;
     if (stamp === this.stamp) return;
     this.stamp = stamp;
     this.drawScreen(d);

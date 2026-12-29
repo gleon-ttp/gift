@@ -99,7 +99,7 @@ function liveryTexture(): THREE.CanvasTexture {
     c.textBaseline = 'middle';
     c.textAlign = 'center';
     c.font = `800 118px ${FONT}`;
-    c.fillText('IL GIRO LUNGO', 330, 128);
+    c.fillText('FRANCESCO', 330, 128);
     c.font = `800 210px ${FONT}`;
     c.fillText('1', 880, 128);
     c.beginPath();
@@ -273,12 +273,10 @@ export async function createCar(url: string): Promise<CarModel> {
   const haloBar = add(merge([new THREE.TubeGeometry(halo, 60, 0.0235, 14)]), satin);
   const pillar = add(merge([rod([0, 0.62, 0.78], [0, 0.89, 0.55], 0.013, 2.2)]), satin);
   add(merge([-1, 1].map((s) => new RoundedBoxGeometry(0.16, 0.066, 0.07, 5, 0.022).rotateY(s * 0.3).translate(s * 0.55, 0.73, 0.6))), red);
-  const inside: THREE.Object3D[] = [];
-  const mirrors = new Mirrors(root, inside);
+  const mirrors = new Mirrors(root);
   for (const s of [-1, 1] as const) {
     const glass = add(Mirrors.glass(s, 0.142, 0.05, 0.014).translate(0, 0, -0.0356).rotateY(s * 0.3).translate(s * 0.55, 0.73, 0.6), mirrors.material);
     glass.castShadow = glass.receiveShadow = false;
-    inside.push(glass);
   }
   add(merge([new THREE.CapsuleGeometry(0.028, 0.1, 4, 12).rotateX(Math.PI / 2).translate(0, 1.055, -0.46), box(0.03, 0.05, 0.07, 0, 1.02, -0.46)]), yellow);
   add(merge([rod([0, 0.62, 1.02], [0, 0.72, 1.0], 0.003), rod([0.05, 0.6, 1.1], [0.05, 0.63, 1.09], 0.006)]), satin);

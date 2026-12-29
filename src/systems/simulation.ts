@@ -118,7 +118,7 @@ export class RaceDirector implements System {
   start(): void {
     this.toGrid();
     this.lights = 0;
-    this.hold = 0.5 + Math.random() * 0.9;
+    this.hold = 0.4 + Math.random() * 0.7;
     this.setPhase('lights');
     this.events.emit('light', { on: 0 });
   }
@@ -166,12 +166,12 @@ export class RaceDirector implements System {
     const t = race.phaseTime;
     switch (race.phase) {
       case 'lights': {
-        const on = Math.min(5, Math.floor(t / 0.7));
+        const on = Math.min(5, Math.floor((t + 0.25) / 0.5));
         if (on !== this.lights) {
           this.lights = on;
           this.events.emit('light', { on });
         }
-        if (t > 3.5 + this.hold) {
+        if (t > 2.25 + this.hold) {
           this.setPhase('racing');
           this.events.emit('go', null);
         }

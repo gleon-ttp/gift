@@ -72,7 +72,7 @@ export class Sky {
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1;
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 60 });
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
@@ -100,6 +100,10 @@ export class Sky {
       (o.material as THREE.Material).dispose();
     }
     return out;
+  }
+
+  get progress(): number {
+    return this.last;
   }
 
   setProgress(p: number): void {

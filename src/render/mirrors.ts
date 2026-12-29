@@ -1,17 +1,31 @@
 import * as THREE from 'three';
 
+/** Gli specchi disegnano solo ciò che sta su questo livello: paesaggio e luci, non la vettura. */
+export const MIRROR_LAYER = 1;
+
 /**
  * Specchietti veri: una camera guarda indietro e il risultato finisce sui due vetri.
  * Un fotogramma sì e uno no se ne aggiorna uno, senza ricalcolare le ombre.
  */
 export class Mirrors {
-  enabled = true;
+  private on = true;
+
+  get enabled(): boolean {
+    return this.on;
+  }
+
+  /** Spenti restano vetri scuri: cambia solo un colore, nessuno shader da rifare. */
+  set enabled(v: boolean) {
+    this.on = v;
+    this.material.color.set(v ? '#dfe6ea' : '#4a545c');
+  }
+
   readonly material: THREE.MeshBasicMaterial;
   private readonly target = new THREE.WebGLRenderTarget(384, 144, { type: THREE.HalfFloatType });
   private readonly cameras: THREE.PerspectiveCamera[];
   private turn = 0;
 
-  constructor(private readonly root: THREE.Object3D, private readonly hidden: THREE.Object3D[]) {
+  constructor(private readonly root: THREE.Object3D) {
     this.target.texture.generateMipmaps = false;
     this.target.scissorTest = true;
     this.material = new THREE.MeshBasicMaterial({ map: this.target.texture, color: '#dfe6ea' });
@@ -19,6 +33,7 @@ export class Mirrors {
     this.cameras = [1, -1].map((side) => {
       const c = new THREE.PerspectiveCamera(15, 384 / 144, 0.25, 3200);
       c.position.set(side * 0.62, 0.76, 0.5);
+      c.layers.set(MIRROR_LAYER);
       c.rotation.set(-0.02, side * -0.16, 0, 'YXZ');
       root.add(c);
       return c;
@@ -41,11 +56,15 @@ export class Mirrors {
     return g;
   }
 
+  /** Primo disegno, a schermata di caricamento: compila le varianti usate negli specchi. */
+  warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+    this.turn = 1;
+    this.render(renderer, scene);
+  }
+
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     if (!this.enabled || ++this.turn % 2) return;
     const shadows = renderer.shadowMap.autoUpdate;
-    const seen = this.hidden.map((o) => o.visible);
-    this.hidden.forEach((o) => (o.visible = false));
     renderer.shadowMap.autoUpdate = false;
     this.root.updateMatrixWorld();
     const side = this.turn % 4 === 0 ? 0 : 1;
@@ -55,6 +74,5 @@ export class Mirrors {
     renderer.render(scene, this.cameras[side]!);
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = shadows;
-    this.hidden.forEach((o, i) => (o.visible = seen[i]!));
   }
 }

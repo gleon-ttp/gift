@@ -129,7 +129,7 @@ export class HudSystem implements System {
       this.bars[0].style.setProperty('--v', car.brake.toFixed(2));
       this.bars[1].style.setProperty('--v', car.throttle.toFixed(2));
       this.steer.style.transform = `translateX(${(world.get(id, DriverInput).steer * 97).toFixed(1)}px)`;
-      if (++this.tick % 3) return; // gomme e mappa bastano a 20 Hz
+      if (++this.tick % 5) return; // gomme e mappa bastano a 12 Hz
       this.text(this.distance, `${(Math.max(0, this.track.length - lap.travelled) / 1000).toFixed(1)} km al traguardo`);
       car.wheels.forEach((w, i) => {
         const el = this.tyres[i]!;

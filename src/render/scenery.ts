@@ -202,7 +202,7 @@ export class Scenery {
   updateDetail(eye: THREE.Vector3): void {
     for (const { near, far } of this.levels) {
       const { center, radius } = near.boundingSphere!;
-      near.visible = center.distanceTo(eye) < radius + 130;
+      near.visible = center.distanceTo(eye) < radius + 70;
       if (far) far.visible = !near.visible;
     }
   }

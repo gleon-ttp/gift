@@ -9,6 +9,7 @@ import { createCar } from './render/car';
 import { Scenery } from './render/scenery';
 import { Sky } from './render/sky';
 import { TrackMesh } from './render/trackMesh';
+import { MIRROR_LAYER } from './render/mirrors';
 import { AudioSystem } from './systems/audio';
 import { HapticSystem } from './systems/haptics';
 import { InputSystem, TILT_RANGE, type TiltFeel } from './systems/input';
@@ -120,7 +121,10 @@ async function boot(): Promise<void> {
   });
   const pmrem = new THREE.PMREMGenerator(renderer);
   let reflections: THREE.WebGLRenderTarget | null = null;
+  let reflectedAt = -1;
   const refreshReflections = (): void => {
+    if (Math.abs(sky.progress - reflectedAt) < 0.02) return;
+    reflectedAt = sky.progress;
     const old = reflections;
     reflections = sky.bakeEnvironment(pmrem);
     for (const mat of glossy) mat.envMap = reflections.texture;
@@ -128,6 +132,7 @@ async function boot(): Promise<void> {
   };
   refreshReflections();
   scene.add(trackMesh.group, scenery.group, model.root);
+  for (const part of [sky.dome, sky.sun, sky.fill, trackMesh.group, scenery.group]) part.traverse((o) => o.layers.enable(MIRROR_LAYER));
 
   // ---------- Sistemi ----------
   const director = new RaceDirector(world, carId, track, race, events);
@@ -144,6 +149,7 @@ async function boot(): Promise<void> {
   scene.add(particles.points);
   cameraRig.mode = settings.camera;
   audio.muted = !settings.sound;
+  audio.prepare();
   race.autopilot = params.has('auto');
   world.addSystem(new VehicleSystem(track, race, events));
   world.addSystem(new RaceRulesSystem(track, race, events, director));
@@ -167,6 +173,7 @@ async function boot(): Promise<void> {
     const photo = loadImage(memory.url);
     photos.set(memory, photo);
     void photo.then((img) => gate.setPhoto(img));
+    void photo.then((img) => img?.decode().catch(() => undefined));
     marks.set(memory, $('route').appendChild(document.createElement('li')));
   });
   const notes = new NotesSystem(track, race, world);
@@ -464,11 +471,17 @@ async function boot(): Promise<void> {
   });
 
   // ---------- Risoluzione adattiva ----------
-  const maxRatio = Math.min(window.devicePixelRatio || 1, 2);
-  let ratio = params.has('dpr') ? Number(params.get('dpr')) : maxRatio;
+  /** L'immagine va ridisegnata anche se la scena è ferma. */
+  let stale = true;
+  // Conta il totale dei pixel, non il rapporto: un iPad a piena risoluzione ne avrebbe il quadruplo di un telefono.
+  let budget = 1.7e6;
+  let ratio = 1;
   const resize = (): void => {
     const w = document.body.clientWidth;
     const h = document.body.clientHeight;
+    const full = Math.min(window.devicePixelRatio || 1, 2);
+    ratio = params.has('dpr') ? Number(params.get('dpr')) : Math.min(full, Math.sqrt(budget / Math.max(1, w * h)));
+    stale = true;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     cameraRig.resize(w, h);
@@ -476,17 +489,45 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('resize', resize);
   resize();
+  /** Un gradino di qualità in meno. Solo valori, mai materiali: ricompilarli in corsa blocca il gioco. */
+  const degrade = (): void => {
+    if (model.mirrors.enabled) model.mirrors.enabled = false;
+    else if (budget > 0.75e6) {
+      budget *= 0.75;
+      resize();
+    } else if (renderer.shadowMap.autoUpdate) {
+      renderer.shadowMap.autoUpdate = false;
+      sky.sun.shadow.intensity = 0;
+    }
+  };
   let slow = 0;
   const adapt = (dt: number): void => {
-    if (race.phase !== 'racing' || params.has('dpr') || dt > 0.2) return;
+    // Si misura già dal menu, così in griglia la qualità è quella giusta per questo dispositivo.
+    if (!['menu', 'lights', 'racing'].includes(race.phase) || params.has('dpr') || dt > 0.2) return;
     slow = Math.max(0, slow + (dt > 1 / 45 ? 1 : -0.6));
-    if (slow < 45) return;
+    if (slow < 24) return;
     slow = 0;
-    if (ratio > 1) {
-      ratio = Math.max(1, ratio - 0.25);
-      resize();
-    } else if (model.mirrors.enabled) model.mirrors.enabled = false;
-    else if (sky.sun.castShadow) sky.sun.castShadow = false;
+    degrade();
+  };
+
+  /**
+   * Disegna una volta tutto quanto, compreso ciò che non si vede ancora: shader compilati, geometrie e
+   * texture già sulla scheda grafica. Così in gara non resta niente da preparare.
+   */
+  const warmUp = async (): Promise<void> => {
+    const changed: [THREE.Object3D, boolean, boolean][] = [];
+    await renderer.compileAsync(scene, camera).catch(() => undefined);
+    scene.traverse((o) => {
+      changed.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    model.mirrors.warm(renderer, scene);
+    renderer.render(scene, camera);
+    for (const [o, visible, culled] of changed) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+    }
   };
 
   // ---------- Ciclo principale ----------
@@ -508,11 +549,20 @@ async function boot(): Promise<void> {
       race.alpha = acc / FIXED_DT;
     }
     world.run('frame', dt);
+    // Dietro un ricordo o la pausa la scena è ferma: basta l'ultimo fotogramma, e le animazioni scorrono lisce.
+    const still = (race.phase === 'memory' || race.phase === 'paused') && race.phaseTime > 0.25;
+    if (still && !stale) return;
+    stale = false;
     scenery.updateDetail(camera.position);
-    if (cameraRig.mode === 'cockpit' && race.phase !== 'menu' && race.phase !== 'memory' && race.phase !== 'finished') model.mirrors.render(renderer, scene);
+    if (cameraRig.mode === 'cockpit' && race.phase !== 'menu' && race.phase !== 'finished') model.mirrors.render(renderer, scene);
     renderer.render(scene, camera);
     adapt(real);
   };
+  // Le foto dei portali prima del riscaldamento, se arrivano in tempo.
+  await Promise.race([Promise.all(photos.values()), new Promise((done) => setTimeout(done, 5000))]);
+  world.run('frame', 0);
+  await warmUp();
+  last = performance.now();
   document.body.dataset.phase = 'menu';
   const startButton = $<HTMLButtonElement>('btn-start');
   startButton.disabled = false;
@@ -520,7 +570,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   // Appiglio per i test end-to-end (solo con ?auto).
-  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, audio, placeOnTrack, lap: world.get(carId, LapProgress), input } });
+  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, audio, degrade, placeOnTrack, lap: world.get(carId, LapProgress), input } });
 }
 
 boot().catch((err: unknown) => {
