@@ -16,20 +16,22 @@ import { FIXED_DT, RaceDirector, RaceRulesSystem, VehicleSystem } from './system
 import { CAMERA_MODES, CameraSystem, CarViewSystem, ParticleSystem, RenderPose, type CameraMode } from './systems/view';
 import { buildTrack } from './track/track';
 import { formatTime } from './ui/format';
+import { canFullscreen, enterFullscreen, exitFullscreen, inFullscreen, isApple, isInstalled, isTouch, onFullscreenChange } from './ui/fullscreen';
 import { $, HudSystem } from './ui/hud';
+import { NotesSystem } from './ui/notes';
 
 interface Settings {
   steer: 'tilt' | 'touch';
   gears: 'auto' | 'manual';
   assists: 'on' | 'off';
   feel: TiltFeel;
+  notes: 'on' | 'off';
   camera: CameraMode;
   sound: boolean;
   best: number | null;
 }
 
-const isPhone = matchMedia('(pointer: coarse)').matches;
-const DEFAULTS: Settings = { steer: isPhone ? 'tilt' : 'touch', gears: 'auto', assists: 'on', feel: 'normale', camera: 'cockpit', sound: true, best: null };
+const DEFAULTS: Settings = { steer: isTouch ? 'tilt' : 'touch', gears: 'auto', assists: 'on', feel: 'normale', notes: 'on', camera: 'cockpit', sound: true, best: null };
 const STORE = 'giro-lungo';
 
 function loadSettings(): Settings {
@@ -131,6 +133,8 @@ async function boot(): Promise<void> {
     void photo.then((img) => gate.setPhoto(img));
     $('route').append(document.createElement('li'));
   });
+  const notes = new NotesSystem(track, race, world);
+  world.addSystem(notes);
   const marks = [...$('route').children];
   const km = (track.length / 1000).toFixed(0);
   const words = ['', 'un ricordo', 'due ricordi', 'tre ricordi', 'quattro ricordi', 'cinque ricordi'];
@@ -138,7 +142,7 @@ async function boot(): Promise<void> {
   $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${memories.length ? `, con ${many} lungo la strada` : ''}.`;
 
   // ---------- Schermate ----------
-  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu') };
+  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu'), settings: $('settings') };
   const show = (name: keyof typeof screens | null): void => {
     for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
     if (name && name !== 'menu') screens[name].querySelector<HTMLButtonElement>('.primary')?.focus({ preventScroll: true });
@@ -160,15 +164,18 @@ async function boot(): Promise<void> {
     $('best').textContent = settings.best ? `Il tuo record: ${formatTime(settings.best)}` : '';
   };
 
+  // Sensore assente o negato: si ripiega sul pollice senza toccare la preferenza salvata.
+  let tiltFailed = false;
   const applySettings = (): void => {
-    input.tilt = settings.steer === 'tilt';
+    input.tilt = settings.steer === 'tilt' && !tiltFailed;
+    notes.enabled = settings.notes === 'on';
     input.feel = settings.feel;
     race.assists = settings.assists === 'on';
     car.manual = settings.gears === 'manual';
     document.body.classList.toggle('tilt', input.tilt);
     document.body.classList.toggle('manual', car.manual);
     $('btn-sound').textContent = settings.sound ? 'Togli il suono' : 'Attiva il suono';
-    for (const key of ['steer', 'gears', 'assists', 'feel'] as const) {
+    for (const key of ['steer', 'gears', 'assists', 'feel', 'notes'] as const) {
       const el = document.querySelector<HTMLInputElement>(`input[name="${key}"][value="${settings[key]}"]`);
       if (el) el.checked = true;
     }
@@ -177,9 +184,18 @@ async function boot(): Promise<void> {
     el.addEventListener('change', () => {
       Object.assign(settings, { [el.name]: el.value });
       save();
+      if (el.name === 'steer') tiltFailed = false;
       applySettings();
+      // Scelto dalla pausa: il permesso va chiesto adesso, dentro il tocco.
+      if (el.name === 'steer' && settings.steer === 'tilt' && race.phase !== 'menu')
+        void input.enableTilt().then((ok) => {
+          tiltFailed = !ok;
+          applySettings();
+        });
     }),
   );
+  document.querySelectorAll('[data-settings]').forEach((b) => b.addEventListener('click', () => show('settings')));
+  $('btn-settings-done').addEventListener('click', () => show(race.phase === 'menu' ? 'menu' : 'pause'));
   applySettings();
   best();
 
@@ -211,7 +227,7 @@ async function boot(): Promise<void> {
   };
   events.on('phase', ({ to }) => {
     document.body.dataset.phase = to;
-    cameraRig.resize(window.innerWidth, window.innerHeight);
+    cameraRig.resize(document.body.clientWidth, document.body.clientHeight);
     if (to === 'racing' || to === 'lights') void keepAwake();
     if (to === 'memory' || to === 'paused' || to === 'finished') input.reset();
     if (to === 'racing') show(null);
@@ -221,6 +237,7 @@ async function boot(): Promise<void> {
     if (on > 0) audio.blip(440);
   });
   events.on('go', () => {
+    input.checkOrientation();
     scenery.setLights(0, true);
     audio.blip(880, 0.4);
     big('Via!', 900);
@@ -238,6 +255,7 @@ async function boot(): Promise<void> {
   events.on('countdown', ({ left }) => {
     show(null);
     big(left > 0 ? String(left) : '', 0);
+    if (left <= 0) input.checkOrientation();
     audio.blip(left > 0 ? 440 : 880, 0.12, 0.12);
   });
   events.on('impact', ({ speed }) => {
@@ -279,17 +297,31 @@ async function boot(): Promise<void> {
   });
 
   // ---------- Pulsanti ----------
-  const goFullscreen = async (): Promise<void> => {
-    if (!isPhone || document.fullscreenElement) return;
-    try {
-      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-      // Android: blocca lo schermo com'è, così girare il "volante" non ruota la pagina.
-      const o = screen.orientation as ScreenOrientation & { lock?: (t: string) => Promise<void> };
-      await o.lock?.(o.type);
-    } catch {
-      /* iPhone: niente schermo intero via web, ci pensa la pausa su rotazione */
-    }
+  const syncFullscreen = (): void => {
+    const on = inFullscreen();
+    document.body.classList.toggle('apple-full', on && isApple);
+    document.querySelectorAll<HTMLElement>('.secondary[data-full]').forEach((b) => (b.textContent = on ? 'Esci da schermo intero' : 'Schermo intero'));
+    resize();
   };
+  const goFullscreen = async (): Promise<void> => {
+    if (isTouch && canFullscreen && !isInstalled) await enterFullscreen();
+  };
+  document.body.classList.toggle('installed', isInstalled);
+  onFullscreenChange(syncFullscreen);
+  const FULL_HELP = 'Qui il browser non permette lo schermo intero. Tocca Condividi, poi «Aggiungi alla schermata Home»: aprendo il gioco da quell’icona sparisce ogni barra.';
+  document.querySelectorAll('[data-full]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (inFullscreen()) return exitFullscreen();
+      if (await enterFullscreen()) return;
+      if (race.phase === 'menu') {
+        $('full-help').textContent = FULL_HELP;
+        $('full-help').hidden = false;
+      } else {
+        if (race.phase !== 'paused') pause();
+        $('pause-note').textContent = FULL_HELP;
+      }
+    }),
+  );
   const start = async (): Promise<void> => {
     audio.unlock();
     const button = $<HTMLButtonElement>('btn-start');
@@ -300,13 +332,10 @@ async function boot(): Promise<void> {
       void goFullscreen();
       const ok = await permission;
       button.disabled = false;
-      if (!ok) {
-        // Ripiego per questa partita; la preferenza resta salvata.
-        input.tilt = false;
-        document.body.classList.remove('tilt');
-      }
+      tiltFailed = !ok;
+      applySettings();
       begin();
-      if (!ok) toast(isPhone ? 'Sensore non disponibile: sterza col pollice' : 'Sterza con le frecce o col mouse', 4500);
+      if (!ok) toast(isTouch ? 'Sensore non disponibile: sterza col pollice' : 'Sterza con le frecce o col mouse', 4500);
     } else {
       void goFullscreen();
       begin();
@@ -374,7 +403,8 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'Escape' || e.code === 'KeyP') {
-      if (race.phase === 'paused') resume();
+      if (!screens.settings.hidden) $('btn-settings-done').click();
+      else if (race.phase === 'paused') resume();
       else pause();
     } else if (e.code === 'KeyC') $('btn-camera').click();
     else if (e.code === 'KeyR') $('btn-recover').click();
@@ -389,7 +419,7 @@ async function boot(): Promise<void> {
   });
   // Se lo schermo gira mentre si sterza, lo zero del volante cambia: meglio fermarsi un attimo.
   const rotated = (): void => {
-    if (input.tilt && race.phase === 'racing') pause('Lo schermo si è girato. Rimetti il telefono com\'era e riparti. Se capita spesso, scegli la risposta «Pronta»: basta inclinarlo meno.');
+    if (input.tilt && race.phase === 'racing') pause('Lo schermo si è girato. Rimetti il telefono com\'era e riparti. Su iPad e Android attiva il blocco rotazione e non succede più.');
   };
   if (screen.orientation) screen.orientation.addEventListener('change', rotated);
   else window.addEventListener('orientationchange', rotated);
@@ -402,13 +432,14 @@ async function boot(): Promise<void> {
   const maxRatio = Math.min(window.devicePixelRatio || 1, 2);
   let ratio = params.has('dpr') ? Number(params.get('dpr')) : maxRatio;
   const resize = (): void => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = document.body.clientWidth;
+    const h = document.body.clientHeight;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     cameraRig.resize(w, h);
   };
   window.addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('resize', resize);
   resize();
   let slow = 0;
   const adapt = (dt: number): void => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { findCorners } from '../src/track/notes';
 import { buildTrack, locate, surfaceAt } from '../src/track/track';
 
 const track = buildTrack();
@@ -28,6 +29,14 @@ describe('tracciato', () => {
     const p = locate(track, track.x[50]! + track.tz[50]! * 3, track.z[50]! - track.tx[50]! * 3, 48, { index: 0, s: 0, d: 0 });
     expect(p.index).toBe(50);
     expect(p.d).toBeCloseTo(3, 1);
+  });
+
+  it('annuncia le curve in ordine, col verso giusto', () => {
+    const corners = findCorners(track);
+    console.log(corners.map((c) => `${Math.round(c.start)} ${c.name} ${c.angle.toFixed(0)}° ${c.speed}`).join(' | '));
+    expect(corners.length).toBeGreaterThan(18);
+    expect(corners[0]!.name).toMatch(/^Sinistra/);
+    corners.reduce((a, b) => (expect(b.start).toBeGreaterThanOrEqual(a.end - 1), b));
   });
 
   it('riconosce asfalto, cordolo, erba e ghiaia', () => {

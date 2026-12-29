@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMemories } from '../src/game/memories';
-import { wheelAngle } from '../src/systems/input';
+import { quarterTurnError, wheelAngle } from '../src/systems/input';
 
 /** Angoli W3C (beta, gamma) che il sensore riporta per questa verticale in assi dispositivo. */
 function sensor(ux: number, uy: number, uz: number): [number, number] {
@@ -28,6 +28,18 @@ describe('telefono come volante', () => {
         expect(held(-25, pitch, screen)).toBeCloseTo(-held(25, pitch, screen), 5);
       }
     });
+
+  it('corregge un orientamento dichiarato male, ma non una sterzata', () => {
+    const upright = (screen: number, turn: number): [number, number] => {
+      const phi = ((turn - screen) * Math.PI) / 180;
+      return sensor(-Math.sin(phi) * 0.94, Math.cos(phi) * 0.94, 0.342);
+    };
+    expect(quarterTurnError(...upright(90, 5), 90)).toBe(0);
+    expect(quarterTurnError(...upright(90, 40), 90)).toBe(0);
+    expect(quarterTurnError(...upright(90, 5), 0)).toBe(90);
+    expect(quarterTurnError(...upright(270, -8), 0)).toBe(-90);
+    expect(quarterTurnError(2, 3, 0)).toBe(0);
+  });
 
   it('resta docile col telefono quasi sdraiato', () => {
     expect(Math.abs(held(10, 15, 90))).toBeLessThan(10);

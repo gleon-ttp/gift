@@ -3,9 +3,9 @@ import { DriverInput, type RaceState } from '../game/state';
 import { VehicleState } from '../physics/vehicle';
 
 /** Inclinazione del telefono (gradi) per sterzare a fondo. */
-export const TILT_RANGE = { morbido: 42, normale: 32, pronto: 24 } as const;
+export const TILT_RANGE = { morbido: 33, normale: 24, pronto: 17 } as const;
 export type TiltFeel = keyof typeof TILT_RANGE;
-const TILT_DEAD = 1.2;
+const TILT_DEAD = 0.8;
 
 /** Corsa del pollice per sterzare a fondo, in px CSS. */
 const STEER_TRAVEL = 58;
@@ -24,6 +24,17 @@ export function wheelAngle(beta: number, gamma: number, screenAngle: number): nu
   const sy = ux * Math.sin(a) + uy * Math.cos(a);
   // Il minimo sul denominatore tiene stabile lo sterzo anche col telefono quasi sdraiato.
   return Math.atan2(-sx, Math.max(sy, 0.6)) / rad;
+}
+
+/** Errore (multiplo di 90°) tra l'orientamento dichiarato e quello che si legge dalla gravità. */
+export function quarterTurnError(beta: number, gamma: number, declared: number): number {
+  const rad = Math.PI / 180;
+  const ux = -Math.cos(beta * rad) * Math.sin(gamma * rad);
+  const uy = Math.sin(beta * rad);
+  if (Math.hypot(ux, uy) < 0.35) return 0; // quasi sdraiato: la gravità non basta per decidere
+  const real = Math.atan2(ux, uy) / rad;
+  const off = ((((real - declared) % 360) + 540) % 360) - 180;
+  return Math.abs(off) < 60 ? 0 : Math.round(off / 90) * 90;
 }
 
 export interface ControlElements {
@@ -132,10 +143,28 @@ export class InputSystem implements System {
   private readonly onOrientation = (e: DeviceOrientationEvent): void => {
     if (e.beta === null || e.gamma === null) return;
     this.sensorAlive = true;
-    const degrees = wheelAngle(e.beta, e.gamma, window.orientation ?? screen.orientation?.angle ?? 0);
+    this.beta = e.beta;
+    this.gamma = e.gamma;
+    const degrees = wheelAngle(e.beta, e.gamma, this.screenAngle());
     const live = Math.max(0, Math.abs(degrees) - TILT_DEAD) / (TILT_RANGE[this.feel] - TILT_DEAD);
     this.tiltTarget = Math.sign(degrees) * Math.min(1, live);
   };
+
+  private beta = 0;
+  private gamma = 0;
+  private correction = 0;
+
+  private screenAngle(): number {
+    return (window.orientation ?? screen.orientation?.angle ?? 0) + this.correction;
+  }
+
+  /**
+   * Alla partenza il telefono è circa dritto: se la gravità dice che lo schermo è ruotato di un quarto
+   * di giro rispetto a quanto dichiara il browser, vince la gravità.
+   */
+  checkOrientation(): void {
+    this.correction = quarterTurnError(this.beta, this.gamma, this.screenAngle() - this.correction);
+  }
 
   private pendingShift = 0;
   shift(by: 1 | -1): void {

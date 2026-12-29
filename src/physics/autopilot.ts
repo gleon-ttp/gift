@@ -1,4 +1,5 @@
 import { wrap, type Track } from '../track/track';
+import { CAR } from './config';
 import type { DriverControls, VehicleState } from './vehicle';
 
 /** Pilota automatico sulla traiettoria ideale: collauda il giro intero (test e `?auto`). */
@@ -13,7 +14,7 @@ export function autopilot(car: VehicleState, track: Track, out: DriverControls, 
   const k = (2 * Math.sin(err)) / Math.hypot(gx, gz);
   const kMax = Math.min(0.095, (16.3 + 0.0062 * v * v) / (v * v));
   const cmd = Math.max(-1, Math.min(1, k / kMax));
-  out.steer = -Math.sign(cmd) * Math.abs(cmd) ** (1 / 1.35);
+  out.steer = -Math.sign(cmd) * Math.abs(cmd) ** (1 / CAR.steerCurve);
   const want = track.target[wrap(car.at.index + Math.round((car.vx * 0.12) / track.step), track.n)]! * pace;
   out.throttle = Math.max(0, Math.min(1, (want - car.vx) * 0.5));
   out.brake = Math.max(0, Math.min(1, (car.vx - want - 0.5) * 0.3));

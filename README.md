@@ -30,6 +30,8 @@ Didascalie e ricordi in più si cambiano in `public/memories.json`. Per aggiunge
 | Marce (se manuale) | − / + | Q / E |
 | Visuale, rimetti in pista, pausa | icone in alto | C, R, P |
 
+In alto a destra il navigatore annuncia la prossima curva: si spegne da Impostazioni. Per togliere le barre del browser c'è «Schermo intero»; su iPhone si aggiunge il gioco alla schermata Home.
+
 ## Sviluppo
 
 ```

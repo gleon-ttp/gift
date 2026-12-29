@@ -66,7 +66,7 @@ function updateSteering(car: VehicleState, input: DriverControls, track: Track, 
   const lateral = 0.95 * CAR.mu * wet * (G + (CAR.downforce * v * v) / CAR.mass);
   const kMax = Math.min(Math.tan(CAR.maxSteer) / WHEELBASE, lateral / (v * v));
   // Curva progressiva: precisione vicino al centro, piena sterzata a fondo corsa.
-  const cmd = -Math.sign(input.steer) * Math.abs(input.steer) ** 1.35;
+  const cmd = -Math.sign(input.steer) * Math.abs(input.steer) ** CAR.steerCurve;
   let target: number;
   if (assists) {
     const ahead = track.k[(car.at.index + Math.round((v * 0.12) / track.step)) % track.n]!;
