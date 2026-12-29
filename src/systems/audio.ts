@@ -191,7 +191,11 @@ export class AudioSystem implements System {
     this.tune = this.ctx.createGain();
     this.tune.gain.value = what === 'auguri' ? 1 : 0.7;
     this.tune.connect(this.effects);
-    playTune(this.ctx, this.tune, what === 'auguri' ? BIRTHDAY : memoryTune(what), this.ctx.currentTime + 0.05);
+    const start = this.ctx.currentTime + 0.05;
+    if (what !== 'auguri') return void playTune(this.ctx, this.tune, memoryTune(what), start);
+    // Due volte di fila, con un battito di respiro in mezzo
+    const once = playTune(this.ctx, this.tune, BIRTHDAY, start);
+    playTune(this.ctx, this.tune, BIRTHDAY, start + once + 60 / BIRTHDAY.bpm);
   }
 
   stopMusic(): void {
