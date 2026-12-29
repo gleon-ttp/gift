@@ -141,8 +141,8 @@ body.installed [data-full] { display: none; }
 #settings h2 { font-size: 34px; font-weight: 800; line-height: 1; }
 #settings .options { margin-bottom: 14px; }
 .plain { min-height: 44px; padding: 0 16px; text-decoration: underline; text-underline-offset: 4px; }
-#best { text-align: center; font-size: 14px; margin-top: 8px; }
-#best:empty { display: none; }
+#best { text-align: center; font-size: 15px; margin-top: 4px; }
+#best .plain { padding: 0 8px; }
 .options { display: grid; gap: 8px; margin-top: 12px; }
 .choice { border: 0; padding: 0; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .choice legend { float: left; flex: 1; font-size: 15px; }

@@ -203,7 +203,9 @@ async function boot(): Promise<void> {
     if (ms) bigTimer = window.setTimeout(() => ($('big').textContent = ''), ms);
   };
   const best = (): void => {
-    $('best').textContent = settings.best ? `Il tuo record: ${formatTime(settings.best)}` : '';
+    $('best').hidden = !settings.best;
+    $('best-time').textContent = settings.best ? `Il tuo record: ${formatTime(settings.best)}` : '';
+    $('btn-forget').textContent = 'Azzera';
   };
 
   // Sensore assente o negato: si ripiega sul pollice senza toccare la preferenza salvata.
@@ -427,6 +429,16 @@ async function boot(): Promise<void> {
     audio.muted = !settings.sound;
     save();
     applySettings();
+  });
+  // Due tocchi, così non si perde il record per sbaglio.
+  $('btn-forget').addEventListener('click', () => {
+    if ($('btn-forget').textContent === 'Azzera') {
+      $('btn-forget').textContent = 'Sicuro? Tocca ancora';
+      return;
+    }
+    settings.best = null;
+    save();
+    best();
   });
   $('btn-quit').addEventListener('click', () => {
     director.toGrid();
