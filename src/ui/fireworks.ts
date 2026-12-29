@@ -24,7 +24,7 @@ export class Fireworks {
   private next = 0;
   private fired = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly onBurst: () => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly onBurst: (pan: number) => void) {
     this.ctx = canvas.getContext('2d')!;
   }
 
@@ -104,7 +104,7 @@ export class Fireworks {
     }
     if (!s.burst) {
       s.burst = true;
-      this.onBurst();
+      this.onBurst((s.x / this.canvas.clientWidth) * 1.6 - 0.8);
     }
     const t = age - RISE;
     const life = t / (s.gold ? 2.6 : 1.8);

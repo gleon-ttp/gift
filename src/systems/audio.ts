@@ -2,33 +2,60 @@ import type { System, World } from '../ecs/world';
 import { isDriving, type RaceState } from '../game/state';
 import { CAR } from '../physics/config';
 import { VehicleState } from '../physics/vehicle';
+import { BIRTHDAY, memoryTune, playTune } from './music';
 
-/** Motore, vento e gomme sintetizzati: nessun file audio da scaricare. */
+/** Regime a cui sono "registrati" i cicli del motore. */
+const REF_RPM = 7000;
+
+/**
+ * Motore, freni, cordoli, vento e fuochi generati al volo: nessun file audio da scaricare.
+ * Il motore è un V6 simulato scoppio per scoppio, in due versioni (gas aperto e in rilascio) che si incrociano.
+ */
 export class AudioSystem implements System {
   readonly stage = 'frame';
   readonly priority = 60;
-  muted = false;
   private ctx: AudioContext | null = null;
-  private master!: GainNode;
-  private oscs: { osc: OscillatorNode; ratio: number }[] = [];
-  private tone!: BiquadFilterNode;
+  /** Suoni della guida (seguono il rallentatore) ed effetti singoli. */
+  private drive!: GainNode;
+  private effects!: GainNode;
+  private tune: GainNode | null = null;
   private noise!: AudioBuffer;
-  private engine!: GainNode;
+  private crackle!: AudioBuffer;
+  private pull!: { src: AudioBufferSourceNode; gain: GainNode };
+  private coast!: { src: AudioBufferSourceNode; gain: GainNode };
+  private tone!: BiquadFilterNode;
+  private turbo!: { osc: OscillatorNode; gain: GainNode };
+  private intake!: GainNode;
   private wind!: GainNode;
   private tyres!: GainNode;
+  private brakes!: GainNode;
+  private grit!: GainNode;
+  private kerb!: { src: AudioBufferSourceNode; gain: GainNode };
+  private lastGear = 1;
+  private silent = false;
 
   constructor(private readonly race: RaceState) {}
 
+  get muted(): boolean {
+    return this.silent;
+  }
+
+  set muted(v: boolean) {
+    this.silent = v;
+    if (this.ctx) this.effects.gain.setTargetAtTime(v ? 0 : 1, this.ctx.currentTime, 0.03);
+  }
+
   /** Da chiamare dentro un tocco: iOS sblocca l'audio solo così. */
   unlock(): void {
-    if (!this.ctx) {
-      try {
-        this.build();
-      } catch {
-        return;
-      }
+    // Come un video: si sente anche con il telefono o l'iPad in modalità silenziosa.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    try {
+      if (session) session.type = 'playback';
+      if (!this.ctx) this.build();
+    } catch {
+      return;
     }
-    void this.ctx?.resume();
+    if (this.ctx?.state !== 'running') void this.ctx?.resume();
   }
 
   suspend(): void {
@@ -36,57 +63,119 @@ export class AudioSystem implements System {
   }
 
   private build(): void {
-    const ctx = (this.ctx = new AudioContext());
-    this.master = ctx.createGain();
-    this.master.gain.value = 0;
-    this.master.connect(ctx.destination);
-    this.engine = ctx.createGain();
+    const ctx = new AudioContext();
+    const out = ctx.createDynamicsCompressor();
+    out.threshold.value = -16;
+    out.ratio.value = 5;
+    out.attack.value = 0.004;
+    out.release.value = 0.18;
+    out.connect(ctx.destination);
+    this.drive = ctx.createGain();
+    this.drive.gain.value = 0;
+    this.drive.connect(out);
+    this.effects = ctx.createGain();
+    this.effects.gain.value = this.silent ? 0 : 1;
+    this.effects.connect(out);
+
+    const buffer = (seconds: number, fill: (d: Float32Array, rate: number) => void): AudioBuffer => {
+      const b = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+      fill(b.getChannelData(0), ctx.sampleRate);
+      return b;
+    };
+    const loop = (b: AudioBuffer, to: AudioNode): { src: AudioBufferSourceNode; gain: GainNode } => {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = b;
+      src.loop = true;
+      gain.gain.value = 0;
+      src.connect(gain).connect(to);
+      src.start();
+      return { src, gain };
+    };
+    this.noise = buffer(2, (d) => d.forEach((_, i) => (d[i] = Math.random() * 2 - 1)));
+    this.crackle = buffer(1.6, (d, rate) => {
+      for (let k = 0; k < 90; k++) {
+        const at = Math.floor(Math.random() ** 0.8 * (d.length - 900));
+        const level = Math.random() * (1 - at / d.length);
+        for (let i = 0; i < 700; i++) d[at + i]! += (Math.random() * 2 - 1) * level * Math.exp(-i / (rate * 0.0018));
+      }
+    });
+
+    // ---------- Motore ----------
+    const revs = 48;
+    const seconds = (revs * 60) / REF_RPM;
+    const engine = (sharp: boolean): AudioBuffer =>
+      buffer(seconds, (d, rate) => {
+        const bangs = revs * 3;
+        // Ogni cilindro ha la sua voce: è questa irregolarità che toglie l'effetto "ronzio".
+        const cylinder = [1, 0.86, 1.08, 0.92, 1.12, 0.8];
+        const span = Math.floor(rate * 0.03);
+        for (let k = 0; k < bangs; k++) {
+          const from = (k / bangs + (Math.random() - 0.5) * (sharp ? 0.0002 : 0.0007)) * d.length + d.length;
+          const level = cylinder[k % 6]! * (sharp ? 0.93 + Math.random() * 0.14 : 0.45 + Math.random() * 0.75);
+          for (let i = 0; i < span; i++) {
+            const t = i / rate;
+            const body = Math.sin(2 * Math.PI * 175 * t) * Math.exp(-t * 95) + 0.75 * Math.sin(2 * Math.PI * 395 * t + 0.4) * Math.exp(-t * 170);
+            const edge = sharp ? 0.95 * Math.sin(2 * Math.PI * 930 * t) * Math.exp(-t * 420) + (Math.random() - 0.5) * 0.7 * Math.exp(-t * 900) : (Math.random() - 0.5) * 0.25 * Math.exp(-t * 300);
+            d[Math.floor(from + i) % d.length]! += (body + edge) * level;
+          }
+        }
+        let peak = 0;
+        for (const v of d) peak = Math.max(peak, Math.abs(v));
+        d.forEach((v, i) => (d[i] = Math.tanh((v / peak) * (sharp ? 2.6 : 1.5)) * 0.8));
+      });
     this.tone = ctx.createBiquadFilter();
     this.tone.type = 'lowpass';
-    this.tone.Q.value = 1.2;
-    const drive = ctx.createWaveShaper();
-    drive.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 2.6));
-    this.engine.connect(drive).connect(this.tone).connect(this.master);
-    for (const [ratio, type, level] of [[1, 'sawtooth', 0.34], [0.5, 'square', 0.2], [1.505, 'sawtooth', 0.14], [2.01, 'triangle', 0.16]] as const) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = type;
-      g.gain.value = level;
-      osc.connect(g).connect(this.engine);
-      osc.start();
-      this.oscs.push({ osc, ratio });
-    }
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    this.noise = buffer;
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const noise = (type: BiquadFilterType, freq: number, q: number): GainNode => {
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
+    this.tone.Q.value = 0.8;
+    this.tone.connect(this.drive);
+    this.pull = loop(engine(true), this.tone);
+    this.coast = loop(engine(false), this.tone);
+    const osc = ctx.createOscillator();
+    const whistle = ctx.createGain();
+    whistle.gain.value = 0;
+    osc.connect(whistle).connect(this.drive);
+    osc.start();
+    this.turbo = { osc, gain: whistle };
+
+    // ---------- Aria, gomme, freni ----------
+    const hiss = (type: BiquadFilterType, freq: number, q: number): GainNode => {
       const f = ctx.createBiquadFilter();
       f.type = type;
       f.frequency.value = freq;
       f.Q.value = q;
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      src.connect(f).connect(g).connect(this.master);
-      src.start();
-      return g;
+      f.connect(this.drive);
+      return loop(this.noise, f).gain;
     };
-    this.wind = noise('bandpass', 620, 0.5);
-    this.tyres = noise('bandpass', 1500, 2.4);
+    this.wind = hiss('bandpass', 620, 0.5);
+    this.intake = hiss('bandpass', 1900, 0.9);
+    this.tyres = hiss('bandpass', 1150, 5);
+    this.brakes = hiss('bandpass', 3100, 4);
+    this.grit = hiss('lowpass', 900, 0.4);
+    // Denti del cordolo: colpi sordi ma con abbastanza medi da uscire anche dalle casse di un iPad
+    this.kerb = loop(
+      buffer(0.4, (d, rate) => {
+        for (let k = 0; k < 8; k++) {
+          const level = 0.75 + Math.random() * 0.5;
+          for (let i = 0; i < rate * 0.05; i++) {
+            const t = i / rate;
+            d[Math.floor((k / 8) * d.length + i) % d.length]! += level * (Math.sin(2 * Math.PI * 145 * t) * Math.exp(-t * 60) + 0.6 * Math.sin(2 * Math.PI * 310 * t) * Math.exp(-t * 110) + (Math.random() - 0.5) * 0.5 * Math.exp(-t * 240));
+          }
+        }
+      }),
+      this.drive,
+    );
+    this.ctx = ctx;
   }
 
   blip(freq: number, time = 0.14, level = 0.22): void {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.silent) return;
     const t = this.ctx.currentTime;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     o.frequency.value = freq;
     g.gain.setValueAtTime(level, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + time);
-    o.connect(g).connect(this.ctx.destination);
+    o.connect(g).connect(this.effects);
     o.start(t);
     o.stop(t + time);
   }
@@ -95,45 +184,104 @@ export class AudioSystem implements System {
     [659, 880, 1175].forEach((f, i) => setTimeout(() => this.blip(f, 0.5, 0.14), i * 110));
   }
 
-  /** Scoppio lontano di un fuoco d'artificio. */
-  boom(): void {
-    if (this.ctx?.state !== 'running' || this.muted) return;
-    const t = this.ctx.currentTime;
+  /** Motivetto di un ricordo (0, 1, 2…) oppure "Tanti auguri" al traguardo. */
+  playMusic(what: number | 'auguri'): void {
+    this.stopMusic();
+    if (this.ctx?.state !== 'running') return;
+    this.tune = this.ctx.createGain();
+    this.tune.gain.value = what === 'auguri' ? 1 : 0.7;
+    this.tune.connect(this.effects);
+    playTune(this.ctx, this.tune, what === 'auguri' ? BIRTHDAY : memoryTune(what), this.ctx.currentTime + 0.05);
+  }
+
+  stopMusic(): void {
+    const old = this.tune;
+    this.tune = null;
+    if (!old || !this.ctx) return;
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+    setTimeout(() => old.disconnect(), 900);
+  }
+
+  private burst(b: AudioBuffer, type: BiquadFilterType, from: number, to: number, time: number, level: number, pan = 0, delay = 0): void {
+    if (this.ctx?.state !== 'running' || this.silent) return;
+    const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     const f = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
-    src.buffer = this.noise;
-    f.type = 'lowpass';
-    f.frequency.setValueAtTime(1100 + Math.random() * 700, t);
-    f.frequency.exponentialRampToValueAtTime(110, t + 0.7);
-    g.gain.setValueAtTime(0.16 + Math.random() * 0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1);
-    src.connect(f).connect(g).connect(this.ctx.destination);
-    src.start(t, Math.random(), 1);
+    const p = this.ctx.createStereoPanner();
+    src.buffer = b;
+    f.type = type;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + time);
+    g.gain.setValueAtTime(level, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + time);
+    p.pan.value = pan;
+    src.connect(f).connect(g).connect(p).connect(this.effects);
+    src.start(t, b === this.noise ? Math.random() : 0, time);
+  }
+
+  /** Scoppio di un fuoco d'artificio: botto, coda grave e scintille che crepitano. `pan` da -1 a 1. */
+  boom(pan = 0): void {
+    const near = 0.75 + Math.random() * 0.4;
+    this.burst(this.noise, 'lowpass', 3200, 260, 0.2, 1.1 * near, pan);
+    this.burst(this.noise, 'lowpass', 700, 150, 1, 1.5 * near, pan);
+    this.burst(this.crackle, 'highpass', 2200, 3600, 1.5, 0.75 * near, pan, 0.28);
   }
 
   thud(speed: number): void {
-    this.blip(70, 0.25, Math.min(0.6, speed * 0.05));
+    this.burst(this.noise, 'lowpass', 900, 120, 0.3, Math.min(0.9, speed * 0.08));
+    this.blip(90, 0.25, Math.min(0.5, speed * 0.05));
   }
 
   update(world: World): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const p = this.race.phase;
-    const on = !this.muted && (isDriving(p) || p === 'lights' || p === 'resuming');
+    const on = !this.silent && (isDriving(p) || p === 'lights' || p === 'resuming');
     const now = ctx.currentTime;
-    this.master.gain.setTargetAtTime(on ? 0.3 * Math.max(0.25, this.race.timeScale) : 0, now, 0.08);
+    const set = (param: AudioParam, v: number, glide: number): void => void param.setTargetAtTime(v, now, glide);
+    // Al traguardo il motore lascia spazio agli auguri.
+    const mix = p === 'finished' ? Math.max(0, 1 - this.race.phaseTime / 2.2) : Math.max(0.25, this.race.timeScale);
+    set(this.drive.gain, on ? 0.56 * mix : 0, 0.08);
     for (const [, car] of world.each(VehicleState)) {
-      const rev = car.rpm / CAR.redline;
-      const base = 48 + rev * 330;
-      for (const { osc, ratio } of this.oscs) osc.frequency.setTargetAtTime(base * ratio, now, 0.018);
-      this.tone.frequency.setTargetAtTime(420 + rev * 2300 + car.throttle * 1500, now, 0.04);
-      this.engine.gain.setTargetAtTime(car.shiftTimer > 0 ? 0.25 : 0.42 + car.throttle * 0.55, now, 0.02);
-      this.wind.gain.setTargetAtTime(Math.min(0.7, (car.vx / 90) ** 2 * 0.7), now, 0.1);
+      const rev = Math.min(1.05, car.rpm / CAR.redline);
+      const gas = car.throttle;
+      const speed = Math.max(0, car.vx);
+      const rate = Math.max(0.45, car.rpm / REF_RPM);
+      set(this.pull.src.playbackRate, rate, 0.018);
+      set(this.coast.src.playbackRate, rate, 0.018);
+      const cut = car.shiftTimer > 0 ? 0.25 : 1;
+      set(this.pull.gain.gain, (0.1 + gas * 0.62) * cut, 0.025);
+      set(this.coast.gain.gain, (1 - gas) * (0.34 + rev * 0.2) * cut, 0.05);
+      set(this.tone.frequency, 900 + rev * 3400 + gas * 3600, 0.05);
+      set(this.turbo.osc.frequency, 1500 + rev * 5200 + gas * 900, 0.12);
+      set(this.turbo.gain.gain, 0.008 + gas * rev * 0.022, 0.15);
+      set(this.intake.gain, gas * rev * 0.1, 0.05);
+      set(this.wind.gain, Math.min(0.5, (speed / 90) ** 2 * 0.5), 0.1);
+
+      // In scalata: colpo di gas e scoppiettio allo scarico
+      if (car.gear !== this.lastGear) {
+        if (on && p === 'racing') {
+          const down = car.gear < this.lastGear;
+          this.burst(this.noise, 'lowpass', down ? 1500 : 2400, 220, down ? 0.13 : 0.06, down ? 0.3 : 0.16);
+          if (down && Math.random() < 0.6) this.burst(this.crackle, 'bandpass', 900, 700, 0.35, 0.5, 0, 0.05);
+        }
+        this.lastGear = car.gear;
+      }
+
       let slide = 0;
-      for (const w of car.wheels) if (w.surface === 'asphalt') slide = Math.max(slide, w.usage - 1.5);
-      const loose = car.wheels.some((w) => w.surface !== 'asphalt') ? 0.35 : 0;
-      this.tyres.gain.setTargetAtTime(car.vx > 4 ? Math.min(0.5, slide * 0.5 + loose) : 0, now, 0.05);
+      let kerbs = 0;
+      let loose = 0;
+      for (const w of car.wheels) {
+        if (w.surface === 'asphalt') slide = Math.max(slide, w.usage - 1.35);
+        else if (w.surface === 'kerb') kerbs++;
+        else loose++;
+      }
+      set(this.tyres.gain, speed > 4 ? Math.min(0.9, slide * 0.9) : 0, 0.04);
+      set(this.brakes.gain, car.brake * Math.min(1, speed / 35) * 0.95, car.brake > 0.1 ? 0.05 : 0.12);
+      set(this.grit.gain, loose ? Math.min(1, speed / 22) * (0.4 + loose * 0.14) : 0, 0.05);
+      set(this.kerb.src.playbackRate, Math.min(1.7, Math.max(0.35, speed / 42)), 0.03);
+      set(this.kerb.gain.gain, kerbs && speed > 3 ? 0.34 + kerbs * 0.11 : 0, 0.02);
     }
   }
 }

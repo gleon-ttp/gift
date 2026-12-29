@@ -14,6 +14,8 @@ export class RenderPose {
   yaw = 0;
   speed = 0;
   s = 0;
+  /** Scuotimento da cordolo, 0..1. */
+  rattle = 0;
 }
 
 const damp = (now: number, want: number, rate: number, dt: number): number => want + (now - want) * Math.exp(-rate * dt);
@@ -72,7 +74,11 @@ export class CarViewSystem implements System {
         w.spin.rotation.x = this.spin;
         w.steer.position.y = 0.36 + (car.wheels[k]!.surface === 'asphalt' ? 0 : shake * 2 * Math.sin(this.time * 83 + k * 2));
       });
-      model.steering.update(world.get(id, DriverInput).steer * 0.85, {
+      // Sul cordolo il volante batte nelle mani e la testa sobbalza
+      const kerbs = car.wheels.filter((w) => w.surface === 'kerb').length;
+      pose.rattle = damp(pose.rattle, Math.min(1, kerbs / 2) * Math.min(1, move / 25), kerbs ? 30 : 9, dt);
+      const shudder = pose.rattle * 0.035 * Math.sin(this.time * 97);
+      model.steering.update(world.get(id, DriverInput).steer * 0.85 + shudder, {
         gear: this.race.phase === 'lights' ? 'N' : car.vx < -0.5 ? 'R' : String(car.gear),
         speed: Math.round(Math.abs(car.vx) * 3.6),
         rpm: car.rpm / CAR.redline,
@@ -173,7 +179,7 @@ export class CameraSystem implements System {
       if (this.mode === 'cockpit') {
         // Occhi del pilota: solidali al telaio, lo sguardo cerca l'uscita della curva.
         this.eye.set(0, portrait ? 0.9 : 0.905, -0.12).applyQuaternion(this.model.root.quaternion).add(p);
-        cam.position.set(this.eye.x + jx * 0.15, this.eye.y + jy * 0.15 + this.model.body.position.y * 0.5, this.eye.z);
+        cam.position.set(this.eye.x + jx * 0.15, this.eye.y + jy * 0.15 + this.model.body.position.y * 0.5 + (this.calm ? 0 : pose.rattle * 0.0045 * Math.sin(performance.now() * 0.083)), this.eye.z);
         const gaze = pose.yaw + sideways * (portrait ? 0.42 : 0.3);
         this.gaze = this.snap ? gaze : this.gaze + Math.atan2(Math.sin(gaze - this.gaze), Math.cos(gaze - this.gaze)) * (1 - Math.exp(-14 * dt));
         this.look.set(cam.position.x + Math.sin(this.gaze) * 20, cam.position.y - (portrait ? 1.6 : 2.6) + this.lift * 20, cam.position.z + Math.cos(this.gaze) * 20);

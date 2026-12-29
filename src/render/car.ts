@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { CAR } from '../physics/config';
 import { box, merge, plate, rod, wing, type AirfoilSection } from './geometry';
 import { carbon, withDetail } from './materials';
+import { Mirrors } from './mirrors';
 import { SteeringWheel } from './steeringWheel';
 import { canvasTexture } from './textures';
 
@@ -113,12 +114,14 @@ function liveryTexture(): THREE.CanvasTexture {
 }
 
 function paintMaterial(): THREE.MeshPhysicalMaterial {
-  return withDetail(new THREE.MeshPhysicalMaterial({ color: '#b80d0c', roughness: 0.42, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06 }), {
+  return withDetail(new THREE.MeshPhysicalMaterial({ color: '#b00807', roughness: 0.5, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.035 }), {
     uniforms: { livery: { value: liveryTexture() } },
     header: `uniform sampler2D livery;
       vec4 decal(vec2 uv, vec2 o, vec2 s){ if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return vec4(0.); return texture2D(livery, o + uv * s); }`,
     color: `{
       vec3 p = vObj; float ax = abs(p.x); vec3 c = diffuseColor.rgb;
+      // Scaglie metalliche: brillano da vicino, sfumano prima di sfarfallare
+      c *= 1. + (hash3(floor(p * 1400.)) - .5) * .5 * (1. - smoothstep(.0004, .0016, fwidth(p.x) + fwidth(p.y) + fwidth(p.z)));
       float t = twill(planar(), 160.);
       vec3 cf = vec3(.0095,.010,.0115) * (.6 + .9 * t);
       vec3 white = vec3(.80,.78,.73), yellow = vec3(.82,.52,.012);
@@ -158,7 +161,8 @@ export interface CarModel {
   wheels: { steer: THREE.Group; spin: THREE.Group }[];
   brakeLight: THREE.MeshBasicMaterial;
   steering: SteeringWheel;
-  /** Casco e halo: spariscono in prima persona. */
+  mirrors: Mirrors;
+  /** Casco, busto e halo: spariscono in prima persona. */
   hiddenInCockpit: THREE.Object3D[];
 }
 
@@ -177,8 +181,8 @@ export async function createCar(url: string): Promise<CarModel> {
   const body = new THREE.Group();
   root.add(body);
   const paint = paintMaterial();
-  const weave = carbon();
-  const red = new THREE.MeshPhysicalMaterial({ color: '#b80d0c', roughness: 0.4, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const weave = carbon(220, 0.12);
+  const red = new THREE.MeshPhysicalMaterial({ color: '#b00807', roughness: 0.5, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04 });
   const white = new THREE.MeshPhysicalMaterial({ color: '#efece4', roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.1 });
   const yellow = new THREE.MeshPhysicalMaterial({ color: '#efbd13', roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.1 });
   const satin = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.42, metalness: 0.5 });
@@ -268,8 +272,14 @@ export async function createCar(url: string): Promise<CarModel> {
   ]);
   const haloBar = add(merge([new THREE.TubeGeometry(halo, 60, 0.0235, 14)]), satin);
   const pillar = add(merge([rod([0, 0.62, 0.78], [0, 0.89, 0.55], 0.013, 2.2)]), satin);
-  add(merge([-1, 1].map((s) => new RoundedBoxGeometry(0.155, 0.064, 0.075, 5, 0.026).translate(s * 0.55, 0.73, 0.6))), red);
-  add(merge([-1, 1].map((s) => new THREE.PlaneGeometry(0.118, 0.04).rotateY(Math.PI).translate(s * 0.55, 0.73, 0.5615))), new THREE.MeshStandardMaterial({ color: '#c9d4dd', roughness: 0.04, metalness: 1 }));
+  add(merge([-1, 1].map((s) => new RoundedBoxGeometry(0.16, 0.066, 0.07, 5, 0.022).rotateY(s * 0.3).translate(s * 0.55, 0.73, 0.6))), red);
+  const inside: THREE.Object3D[] = [];
+  const mirrors = new Mirrors(root, inside);
+  for (const s of [-1, 1] as const) {
+    const glass = add(Mirrors.glass(s, 0.142, 0.05, 0.014).translate(0, 0, -0.0356).rotateY(s * 0.3).translate(s * 0.55, 0.73, 0.6), mirrors.material);
+    glass.castShadow = glass.receiveShadow = false;
+    inside.push(glass);
+  }
   add(merge([new THREE.CapsuleGeometry(0.028, 0.1, 4, 12).rotateX(Math.PI / 2).translate(0, 1.055, -0.46), box(0.03, 0.05, 0.07, 0, 1.02, -0.46)]), yellow);
   add(merge([rod([0, 0.62, 1.02], [0, 0.72, 1.0], 0.003), rod([0.05, 0.6, 1.1], [0.05, 0.63, 1.09], 0.006)]), satin);
 
@@ -280,11 +290,30 @@ export async function createCar(url: string): Promise<CarModel> {
       color: `{ vec3 p = vObj; vec3 c = diffuseColor.rgb;
         c = mix(vec3(.55,.006,.005), c, edge(abs(p.x) - .032)); c = mix(vec3(.82,.52,.012), c, edge(abs(abs(p.x) - .040) - .006));
         c = mix(vec3(.55,.006,.005), c, edge(p.y + .055 + .2 * p.z * p.z));
-        float v = max(abs(p.y - .012) - .034, .028 - p.z); c = mix(vec3(.006,.007,.010), c, edge(v)); c = mix(vec3(.02), c, edge(abs(v) - .003)); diffuseColor.rgb = c; }`,
+        float v = max(abs(p.y - .012) - .034, .028 - p.z); c = mix(vec3(.02), c, edge(abs(v) - .004));
+        // Visiera iridata e parasole
+        vec3 tint = mix(vec3(.10,.03,.16), vec3(.02,.10,.16), smoothstep(-.09, .09, p.x));
+        c = mix(tint, c, edge(v)); rough = mix(.12, 1., edge(v));
+        c = mix(vec3(.55,.006,.005), c, edge(max(max(abs(p.y - .037) - .0085, .028 - p.z), v - .002)));
+        diffuseColor.rgb = c; }`,
     }),
   );
   helmet.scale.set(0.94, 1.08, 1.12);
   helmet.position.set(0, 0.755, -0.06);
+  // Busto in tuta, collare HANS e cinture
+  const suit = withDetail(new THREE.MeshStandardMaterial({ color: '#a50d0c', roughness: 0.86 }), {
+    color: 'diffuseColor.rgb *= .8 + .35 * vnoise(vObj * 45.);',
+    bump: '.003 * vnoise(vObj * vec3(30., 44., 30.)) + .0004 * vnoise(vObj * 900.)',
+  });
+  const torso = add(merge([
+    new THREE.SphereGeometry(1, 28, 20).scale(0.185, 0.2, 0.125).translate(0, 0.5, -0.1),
+    ...[-1, 1].flatMap((s) => [new THREE.SphereGeometry(1, 20, 16).scale(0.078, 0.07, 0.08).translate(s * 0.158, 0.61, -0.1), new THREE.CapsuleGeometry(0.05, 0.16, 6, 16).rotateX(1.05).rotateY(s * -0.12).translate(s * 0.188, 0.57, 0.01)]),
+  ]), suit);
+  const collar = add(merge([
+    new THREE.TorusGeometry(0.098, 0.02, 10, 32).rotateX(Math.PI / 2 - 0.12).translate(0, 0.648, -0.07),
+    ...[-1, 1].map((s) => new RoundedBoxGeometry(0.052, 0.022, 0.2, 3, 0.009).rotateX(0.62).translate(s * 0.078, 0.632, 0.01)),
+  ]), carbon(300, 0.5));
+  const belts = add(merge([-1, 1].map((s) => new RoundedBoxGeometry(0.044, 0.012, 0.21, 2, 0.004).rotateX(0.95).translate(s * 0.07, 0.585, 0.045))), new THREE.MeshStandardMaterial({ color: '#1d1f24', roughness: 0.75 }));
   const steering = new SteeringWheel({ housing: shape('housing'), grips: shape('grips'), glove: shape('glove'), sleeve: shape('sleeve') }, body);
   body.add(steering.mount);
 
@@ -292,6 +321,23 @@ export async function createCar(url: string): Promise<CarModel> {
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.15, 0.03), brakeLight);
   lamp.position.set(0, 0.33, -2.13);
   body.add(lamp);
+
+  // Ombra di contatto: scurisce l'asfalto sotto il fondo e le ruote anche a sole alto
+  const contact = canvasTexture(256, 512, (c) => {
+    c.shadowColor = '#000';
+    c.shadowBlur = 26;
+    c.fillStyle = '#000';
+    // Le forme stanno fuori dal foglio: si vede solo la loro ombra sfumata
+    c.shadowOffsetX = 1000;
+    const X = (x: number): number => 128 + x * 98 - 1000;
+    const Z = (z: number): number => 256 - (z - 0.35) * 88;
+    c.fillRect(X(-0.72), Z(1.2), 1.44 * 98, 3.3 * 88);
+    c.fillRect(X(-0.8), Z(3.0), 1.6 * 98, 0.5 * 88);
+    for (const s of [-1, 1]) for (const [z, w] of [[CAR.front, 0.34], [-CAR.rear, 0.44]] as const) c.fillRect(X(s * CAR.halfTrack - w / 2), Z(z + 0.24), w * 98, 0.48 * 88);
+  }, false);
+  const contactMat = new THREE.MeshBasicMaterial({ map: contact, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(256 / 98, 512 / 88).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.02, 0.35), contactMat);
+  root.add(under);
 
   const tyre = tyreMaterial();
   const wall = new THREE.MeshStandardMaterial({ map: sidewallTexture(), transparent: true, roughness: 0.8 });
@@ -305,5 +351,5 @@ export async function createCar(url: string): Promise<CarModel> {
     root.add(steer);
     return { steer, spin };
   });
-  return { root, body, wheels, brakeLight, steering, hiddenInCockpit: [helmet, pillar, haloBar] };
+  return { root, body, wheels, brakeLight, steering, mirrors, hiddenInCockpit: [helmet, pillar, haloBar, torso, collar, belts] };
 }

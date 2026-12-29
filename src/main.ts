@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import './ui/style.css';
 import { EventBus } from './ecs/events';
 import { World } from './ecs/world';
@@ -11,6 +10,7 @@ import { Scenery } from './render/scenery';
 import { Sky } from './render/sky';
 import { TrackMesh } from './render/trackMesh';
 import { AudioSystem } from './systems/audio';
+import { HapticSystem } from './systems/haptics';
 import { InputSystem, TILT_RANGE, type TiltFeel } from './systems/input';
 import { FIXED_DT, RaceDirector, RaceRulesSystem, VehicleSystem } from './systems/simulation';
 import { CAMERA_MODES, CameraSystem, CarViewSystem, ParticleSystem, RenderPose, type CameraMode } from './systems/view';
@@ -94,24 +94,39 @@ async function boot(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   // I font servono ai disegni su canvas (volante, gomme, livrea): meglio averli prima.
   await Promise.race([Promise.all(['700', '800'].map((w) => document.fonts.load(`${w} 40px "Sofia Sans Extra Condensed Variable"`))), new Promise((r) => setTimeout(r, 2500))]);
-  const [model, asphalt, sphere] = await Promise.all([
-    createCar(`${base}models/car.glb`),
-    new THREE.TextureLoader().loadAsync(`${base}textures/asphalt.jpg`),
-    new HDRLoader().loadAsync(`${base}textures/sky.hdr`),
+  const loader = new THREE.TextureLoader();
+  const texture = async (name: string, color = true): Promise<THREE.Texture> => {
+    const t = await loader.loadAsync(`${base}textures/${name}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const [model, asphalt, asphaltNormal, grass, gravel, tiles, plaster] = await Promise.all([
+    createCar(`${base}models/car.glb`), texture('asphalt'), texture('asphalt_n', false), texture('grass', false), texture('gravel'), texture('tiles'), texture('plaster'),
   ]);
-  const trackMesh = new TrackMesh(track, asphalt);
-  const scenery = new Scenery(track);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromEquirectangular(sphere).texture;
-  pmrem.dispose();
-  sphere.dispose();
+  const trackMesh = new TrackMesh(track, { asphalt, asphaltNormal, grass, gravel });
+  const scenery = new Scenery(track, { grass, tiles, plaster });
+  scenery.nearOnly(trackMesh.posts);
+
+  // Riflessi: il cielo di quest'ora. Si rifanno durante le soste, quando nessuno nota il fotogramma perso.
+  const glossy = [...trackMesh.glossy, ...scenery.glossy];
   model.root.traverse((o) => {
     if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
-      o.material.envMap = env;
       // Il carbonio satinato riflette poco; la vernice è lucida.
-      o.material.envMapIntensity = o.material.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.05 ? 0.22 : 0.7;
+      o.material.envMapIntensity = o.material.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.05 ? 0.28 : 0.62;
+      glossy.push(o.material);
     }
   });
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let reflections: THREE.WebGLRenderTarget | null = null;
+  const refreshReflections = (): void => {
+    const old = reflections;
+    reflections = sky.bakeEnvironment(pmrem);
+    for (const mat of glossy) mat.envMap = reflections.texture;
+    old?.dispose();
+  };
+  refreshReflections();
   scene.add(trackMesh.group, scenery.group, model.root);
 
   // ---------- Sistemi ----------
@@ -139,6 +154,7 @@ async function boot(): Promise<void> {
   world.addSystem(cameraRig);
   world.addSystem(new HudSystem(track, race));
   world.addSystem(audio);
+  world.addSystem(new HapticSystem(race));
 
   // ---------- Ricordi ----------
   const { memories, finale } = await loadMemories(import.meta.env.BASE_URL);
@@ -241,7 +257,7 @@ async function boot(): Promise<void> {
   };
 
   // ---------- Eventi di gioco ----------
-  const fireworks = new Fireworks($<HTMLCanvasElement>('fireworks'), () => audio.boom());
+  const fireworks = new Fireworks($<HTMLCanvasElement>('fireworks'), (pan) => audio.boom(pan));
   let finaleTimer = 0;
   // Un pulsante che compare in ritardo prende il fuoco solo quando si vede.
   document.querySelectorAll<HTMLElement>('.late').forEach((b) => b.addEventListener('animationstart', () => b.focus({ preventScroll: true })));
@@ -279,6 +295,8 @@ async function boot(): Promise<void> {
   });
   events.on('memory', ({ checkpoint }) => {
     void openMemory(checkpoint.memory);
+    audio.playMusic(checkpoint.order);
+    refreshReflections();
   });
   events.on('countdown', ({ left }) => {
     show(null);
@@ -298,7 +316,10 @@ async function boot(): Promise<void> {
     $('finish-title').setAttribute('aria-label', finale.greeting);
     $('finish').style.setProperty('--after', `${Math.round(end + 1500)}ms`);
     show('finish');
-    finaleTimer = window.setTimeout(() => fireworks.start(), Math.max(0, party - 500));
+    finaleTimer = window.setTimeout(() => {
+      fireworks.start();
+      audio.playMusic('auguri');
+    }, Math.max(0, party - 500));
   };
   events.on('finish', ({ time }) => {
     const record = settings.best === null || time < settings.best;
@@ -355,6 +376,9 @@ async function boot(): Promise<void> {
   const begin = (): void => {
     clearTimeout(finaleTimer);
     fireworks.stop();
+    audio.stopMusic();
+    sky.setProgress(0);
+    refreshReflections();
     show(null);
     marks.forEach((m) => m.classList.remove('got'));
     input.reset();
@@ -364,6 +388,7 @@ async function boot(): Promise<void> {
   const resume = (): void => {
     audio.unlock();
     photoRequest++;
+    audio.stopMusic();
     show(null);
     director.resume();
   };
@@ -417,6 +442,8 @@ async function boot(): Promise<void> {
     } else if (e.code === 'KeyC') $('btn-camera').click();
     else if (e.code === 'KeyR') $('btn-recover').click();
   });
+  // iOS può sospendere l'audio (chiamate, altre app): qualsiasi tocco in gara lo riaccende.
+  document.addEventListener('pointerdown', () => race.phase !== 'menu' && audio.unlock());
   for (const type of ['gesturestart', 'contextmenu', 'dblclick', 'touchmove'])
     document.addEventListener(type, (e) => e.cancelable && e.preventDefault(), { passive: false });
   document.addEventListener('visibilitychange', () => {
@@ -458,7 +485,8 @@ async function boot(): Promise<void> {
     if (ratio > 1) {
       ratio = Math.max(1, ratio - 0.25);
       resize();
-    } else if (sky.sun.castShadow) sky.sun.castShadow = false;
+    } else if (model.mirrors.enabled) model.mirrors.enabled = false;
+    else if (sky.sun.castShadow) sky.sun.castShadow = false;
   };
 
   // ---------- Ciclo principale ----------
@@ -480,6 +508,8 @@ async function boot(): Promise<void> {
       race.alpha = acc / FIXED_DT;
     }
     world.run('frame', dt);
+    scenery.updateDetail(camera.position);
+    if (cameraRig.mode === 'cockpit' && race.phase !== 'menu' && race.phase !== 'memory' && race.phase !== 'finished') model.mirrors.render(renderer, scene);
     renderer.render(scene, camera);
     adapt(real);
   };
@@ -490,7 +520,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   // Appiglio per i test end-to-end (solo con ?auto).
-  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, placeOnTrack, lap: world.get(carId, LapProgress), input } });
+  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, audio, placeOnTrack, lap: world.get(carId, LapProgress), input } });
 }
 
 boot().catch((err: unknown) => {

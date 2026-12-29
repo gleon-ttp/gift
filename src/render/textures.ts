@@ -36,43 +36,63 @@ function speckle(c: CanvasRenderingContext2D, w: number, h: number, amount: numb
   c.putImageData(img, 0, 0);
 }
 
-export const grassTexture = (): THREE.CanvasTexture =>
-  canvasTexture(512, 512, (c) => {
-    c.fillStyle = '#7f9a4e';
-    c.fillRect(0, 0, 512, 512);
-    c.fillStyle = 'rgba(48,78,28,.20)';
-    c.fillRect(0, 0, 512, 256);
-    const rnd = random(3);
-    for (let i = 0; i < 5200; i++) {
-      c.fillStyle = rnd() > 0.5 ? 'rgba(52,84,30,.38)' : 'rgba(178,186,104,.30)';
-      c.fillRect(rnd() * 512, rnd() * 512, 1.5, 3 + rnd() * 6);
-    }
-    speckle(c, 512, 512, 26, 5);
-  });
+/** Rumore frattale ripetibile, in scala di grigi: basta per le nuvole. */
+export function cloudTexture(): THREE.DataTexture {
+  const n = 256;
+  const rnd = random(9);
+  const sum = new Float32Array(n * n);
+  let weight = 0.5;
+  for (let cells = 4; cells <= 128; cells *= 2, weight *= 0.55) {
+    const grid = Float32Array.from({ length: cells * cells }, rnd);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const u = (x / n) * cells;
+        const v = (y / n) * cells;
+        const i = Math.floor(u);
+        const j = Math.floor(v);
+        const f = (u - i) ** 2 * (3 - 2 * (u - i));
+        const g = (v - j) ** 2 * (3 - 2 * (v - j));
+        const at = (a: number, b: number): number => grid[(b % cells) * cells + (a % cells)]!;
+        sum[y * n + x]! += weight * ((at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g);
+      }
+  }
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of sum) {
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  const data = new Uint8Array(n * n * 4);
+  sum.forEach((v, i) => data.fill(((v - lo) / (hi - lo)) * 255, i * 4, i * 4 + 4));
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
 
-export const gravelTexture = (): THREE.CanvasTexture =>
-  canvasTexture(256, 256, (c) => {
-    c.fillStyle = '#c6b084';
-    c.fillRect(0, 0, 256, 256);
-    speckle(c, 256, 256, 90, 9);
-  });
-
+/** Cordolo: denti in rilievo, vernice consumata e gomma lasciata dalle ruote. */
 export const kerbTexture = (): THREE.CanvasTexture =>
-  canvasTexture(64, 128, (c) => {
-    c.fillStyle = '#ece9e0';
-    c.fillRect(0, 0, 64, 128);
-    c.fillStyle = '#c9201f';
-    c.fillRect(0, 0, 64, 64);
-    speckle(c, 64, 128, 18, 2);
-  });
-
-export const railTexture = (): THREE.CanvasTexture =>
-  canvasTexture(256, 64, (c) => {
-    const g = c.createLinearGradient(0, 0, 0, 64);
-    ['#d6d9dc', '#8e9499', '#cfd3d6', '#7d8388', '#c6cacd', '#6d7277'].forEach((k, i) => g.addColorStop(i / 5, k));
-    c.fillStyle = g;
-    c.fillRect(0, 0, 256, 64);
-    c.fillStyle = 'rgba(30,34,38,.55)';
-    c.fillRect(0, 0, 5, 64);
-    c.fillRect(128, 0, 5, 64);
+  canvasTexture(256, 1024, (c) => {
+    const rnd = random(21);
+    c.fillStyle = '#e6e2d8';
+    c.fillRect(0, 0, 256, 1024);
+    c.fillStyle = '#bf1d1b';
+    c.fillRect(0, 0, 256, 512);
+    for (let y = 0; y < 1024; y += 64) {
+      const g = c.createLinearGradient(0, y, 0, y + 64);
+      g.addColorStop(0, 'rgba(255,255,255,.22)');
+      g.addColorStop(0.45, 'rgba(255,255,255,0)');
+      g.addColorStop(0.86, 'rgba(0,0,0,.18)');
+      g.addColorStop(1, 'rgba(0,0,0,.42)');
+      c.fillStyle = g;
+      c.fillRect(0, y, 256, 64);
+    }
+    for (let i = 0; i < 420; i++) {
+      c.fillStyle = `rgba(22,22,24,${0.015 + rnd() * 0.045})`;
+      c.fillRect(rnd() ** 1.5 * 210, rnd() * 1024, 5 + rnd() * 26, 60 + rnd() * 320);
+    }
+    speckle(c, 256, 1024, 34, 2);
   });

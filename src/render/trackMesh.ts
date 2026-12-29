@@ -1,19 +1,48 @@
 import * as THREE from 'three';
 import { KERB_WIDTH, ROAD_HALF, VERGE_END, WALL_AT } from '../track/layout';
 import { surfaceHeight, wrap, type Track } from '../track/track';
-import { grassTexture, gravelTexture, kerbTexture, railTexture } from './textures';
+import { kerbTexture } from './textures';
 
 export const CHUNKS = 36;
 
 /** Metri coperti da una piastrella della foto d'asfalto. */
 const TILE = 4;
 
-/** Asfalto fotografico; righe di bordo e gommatura sono calcolate, quindi nitide a ogni distanza. */
-function roadMaterial(map: THREE.Texture, extra: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial {
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const mat = new THREE.MeshLambertMaterial({ map, ...extra });
+export interface GroundTextures {
+  asphalt: THREE.Texture;
+  asphaltNormal: THREE.Texture;
+  /** Dettaglio in grigio, media 0.5: la tinta la mette il materiale. */
+  grass: THREE.Texture;
+  gravel: THREE.Texture;
+}
+
+/** Prato fotografico a tre scale in coordinate mondo: niente ripetizioni visibili, niente giunte col terreno. */
+export function grassMaterial(grass: THREE.Texture, extra: THREE.MeshLambertMaterialParameters, mown = false): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial(extra);
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.grassMap = { value: grass };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround; varying float vAlong;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.)).xz; vAlong = uv.y;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D grassMap; varying vec2 vGround; varying float vAlong;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        { float a = texture2D(grassMap, vGround / 2.3).r, b = texture2D(grassMap, vGround / 13. + .2).r, c = texture2D(grassMap, vGround / 97. + .6).r;
+          vec3 g = diffuseColor.rgb * (.18 + 1.64 * a) * (.45 + 1.1 * b) * (.6 + .8 * c);
+          g = mix(g, g * vec3(1.42, 1.12, .62), smoothstep(.46, .66, c * .6 + b * .4) * .55);
+          ${mown ? 'g *= .93 + .14 * smoothstep(-.12, .12, sin(vAlong * 6.2832));' : ''}
+          diffuseColor.rgb = g; }`,
+      );
+  };
+  mat.customProgramCacheKey = () => `grass${mown}`;
+  return mat;
+}
+
+/** Asfalto fotografico con rilievo; righe, gommatura e strisciate sono calcolate, quindi nitide a ogni distanza. */
+function roadMaterial(map: THREE.Texture, normalMap: THREE.Texture, extra: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.86, envMapIntensity: 0.45, ...extra });
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float racing; varying float vRacing;')
@@ -23,21 +52,29 @@ function roadMaterial(map: THREE.Texture, extra: THREE.MeshLambertMaterialParame
       .replace(
         '#include <map_fragment>',
         `
+        const float GREY = .0622;
         vec2 m = vMapUv * ${TILE.toFixed(1)};
-        vec3 near = texture2D(map, vMapUv).rgb;
-        vec3 far = texture2D(map, vMapUv * .137 + .31).rgb;
-        vec3 fine = texture2D(map, vMapUv * 2.7 + .5).rgb;
-        vec3 road = near * (far / vec3(.052,.062,.060)) * (.55 + .45 * fine / vec3(.052,.062,.060));
-        road = mix(vec3(dot(road, vec3(.33))), road, .35) * vec3(2.3, 2.22, 2.22);
+        float near = pow(texture2D(map, vMapUv).g / GREY, 1.7);
+        float fine = texture2D(map, vMapUv * 2.7 + .5).g / GREY;
+        float far = pow(texture2D(map, vMapUv * .137 + .31).g / GREY, 2.);
+        // La stessa trama stirata lungo la pista diventa strisciate di gomma
+        float streak = pow(texture2D(map, vec2(m.x * .83, m.y * .0045)).g / GREY, 4.);
+        float patches = pow(texture2D(map, vec2(m.x * .021, m.y * .006) + .4).g / GREY, 2.);
+        vec3 road = vec3(.128, .127, .126) * mix(1., near, .8) * mix(1., fine, .45) * mix(1., far, .5) * mix(1., patches, .5);
         float off = m.x - vRacing;
-        float rubber = exp(-pow(abs(off) - .8, 2.) * 2.6) * .42 + exp(-off * off * .22) * .16;
-        road *= 1. - rubber * (.75 + .25 * sin(m.y * .021));
-        float joint = abs(m.x + .35) - .012; road *= mix(.72, 1., smoothstep(0., .02 + fwidth(m.x), joint));
+        float rubber = exp(-pow(abs(off) - .8, 2.) * 2.2) * .5 + exp(-off * off * .16) * .2;
+        rubber *= clamp(.35 + .8 * streak, .3, 1.35);
+        road *= 1. - clamp(rubber, 0., .72);
+        // Polvere chiara fuori traiettoria, verso i bordi
+        road = mix(road, vec3(.17, .158, .138), smoothstep(3.5, 6.6, abs(m.x)) * .32 * clamp(far, .4, 1.4));
         float w = fwidth(m.x);
-        float edgeLine = smoothstep(.075 + w, .075 - w, abs(abs(m.x) - 6.27));
-        road = mix(road, vec3(.74,.73,.69) * (.8 + .4 * near.g / .062 * .5), edgeLine * .94);
+        road *= mix(.62, 1., smoothstep(0., .02 + w, abs(m.x + .35) - .012));
+        float edgeLine = smoothstep(.075 + w, .075 - w, abs(abs(m.x) - 6.27)) * smoothstep(.35, .75, near * .5 + far * .5);
+        road = mix(road, vec3(.70, .69, .66), edgeLine * .92);
+        float shine = mix(1., .72, clamp(rubber, 0., 1.)) * mix(1., .75, edgeLine);
         diffuseColor.rgb *= road;`,
-      );
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= shine;');
   };
   return mat;
 }
@@ -120,15 +157,22 @@ export class TrackMesh {
   private readonly speed = { value: 0 };
   private readonly line: THREE.Group;
 
-  constructor(track: Track, asphalt: THREE.Texture) {
+  /** Materiali che riflettono il cielo. */
+  readonly glossy: THREE.MeshStandardMaterial[];
+  readonly posts: THREE.InstancedMesh[] = [];
+
+  constructor(track: Track, tex: GroundTextures) {
     const layer = (n: number): Partial<THREE.MeshLambertMaterialParameters> => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 2 });
     const mats = {
-      verge: new THREE.MeshLambertMaterial({ map: grassTexture() }),
-      gravel: new THREE.MeshLambertMaterial({ map: gravelTexture(), ...layer(1) }),
-      road: roadMaterial(asphalt, layer(2)),
+      verge: grassMaterial(tex.grass, { color: '#6f8a3c' }, true),
+      gravel: new THREE.MeshLambertMaterial({ map: tex.gravel, ...layer(1) }),
+      road: roadMaterial(tex.asphalt, tex.asphaltNormal, layer(2)),
       kerb: new THREE.MeshLambertMaterial({ map: kerbTexture(), ...layer(3) }),
-      rail: new THREE.MeshLambertMaterial({ map: railTexture(), side: THREE.DoubleSide }),
+      rail: new THREE.MeshStandardMaterial({ color: '#a9aeb2', roughness: 0.42, metalness: 0.75, side: THREE.DoubleSide }),
     };
+    this.glossy = [mats.road, mats.rail];
+    const post = new THREE.BoxGeometry(0.1, 1.15, 0.16).translate(0, 0.42, 0);
+    const postMat = new THREE.MeshLambertMaterial({ color: '#6d7276' });
     const lineMat = this.lineMaterial();
     this.line = new THREE.Group();
     this.group.add(this.line);
@@ -171,13 +215,27 @@ export class TrackMesh {
         }
       }, mats.kerb, true);
       add((r) => {
+        // Due nastri a doppia onda, come un vero guard-rail
         for (const side of [-1, 1])
-          r.strip(a, b, 2, () => [{ d: WALL_AT * side, lift: -0.1, u: 0 }, { d: (WALL_AT + 0.05) * side, lift: 1.05, u: 0 }], 4);
+          for (const base of [0.12, 0.62])
+            r.strip(a, b, 2, () => [[0, 0], [0.07, 0.05], [0.07, 0.13], [0, 0.17], [0, 0.22], [0.07, 0.26], [0.07, 0.34], [0, 0.39]].map(([o, y]) => ({ d: (WALL_AT - o!) * side, lift: base + y!, u: 0 })), 4);
       }, mats.rail);
+      const posts = new THREE.InstancedMesh(post, postMat, 2 * Math.ceil((b - a) / 2));
+      const place = new THREE.Matrix4();
+      let count = 0;
+      for (let i = a; i < b; i += 2)
+        for (const side of [-1, 1]) {
+          const d = (WALL_AT + 0.09) * side;
+          place.makeRotationY(Math.atan2(track.tx[i]!, track.tz[i]!)).setPosition(track.x[i]! + track.tz[i]! * d, surfaceHeight(track, i * track.step, d), track.z[i]! - track.tx[i]! * d);
+          posts.setMatrixAt(count++, place);
+        }
+      posts.count = count;
+      posts.computeBoundingSphere();
+      posts.matrixAutoUpdate = false;
+      this.group.add(posts);
+      this.posts.push(posts);
       this.line.add(this.lineChunk(track, a, b, lineMat));
     }
-    // Il guard-rail usa la coordinata lungo pista come u: scambia gli assi della texture.
-    mats.rail.map!.rotation = Math.PI / 2;
     this.addStartLine(track);
   }
 

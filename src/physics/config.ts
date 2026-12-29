@@ -27,7 +27,7 @@ export const CAR = {
   brakeFront: 0.57,
   maxSteer: 0.33,
   /** Progressività dello sterzo: 1 = lineare, più alto = più dolce al centro. */
-  steerCurve: 1.2,
+  steerCurve: 1.35,
   gearTop: [27, 39, 50, 60, 69, 78, 87, 97],
   redline: 12_000,
   shiftTime: 0.05,

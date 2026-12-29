@@ -3,7 +3,7 @@ import { DriverInput, type RaceState } from '../game/state';
 import { VehicleState } from '../physics/vehicle';
 
 /** Inclinazione del telefono (gradi) per sterzare a fondo. */
-export const TILT_RANGE = { morbido: 33, normale: 24, pronto: 17 } as const;
+export const TILT_RANGE = { morbido: 40, normale: 30, pronto: 22 } as const;
 export type TiltFeel = keyof typeof TILT_RANGE;
 const TILT_DEAD = 0.8;
 

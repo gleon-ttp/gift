@@ -70,7 +70,7 @@ function updateSteering(car: VehicleState, input: DriverControls, track: Track, 
   let target: number;
   if (assists) {
     const ahead = track.k[(car.at.index + Math.round((v * 0.12) / track.step)) % track.n]!;
-    const guide = Math.abs(car.at.d) < 8 ? clamp(ahead, -kMax, kMax) * 0.45 * (1 - Math.abs(cmd)) : 0;
+    const guide = Math.abs(car.at.d) < 8 ? clamp(ahead, -kMax, kMax) * 0.58 * (1 - Math.abs(cmd)) : 0;
     const k = clamp(cmd * kMax + guide, -kMax, kMax);
     // Anello chiuso sull'imbardata: controsterza da solo se il retrotreno parte.
     const wanted = WHEELBASE * k + 0.16 * (k * car.vx - car.yawRate);

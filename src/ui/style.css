@@ -40,6 +40,8 @@ output, #big, .pedal, h1, h2 { font-family: var(--tight); font-variant-numeric: 
 
 /* ---------- HUD ---------- */
 #hud, #controls { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+/* Vignettatura da obiettivo */
+#hud::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgb(8 10 16 / 0.34)); }
 body:is([data-phase='lights'], [data-phase='racing'], [data-phase='memory-in'], [data-phase='resuming']) :is(#hud, #controls) { opacity: 1; }
 .clock { position: absolute; top: var(--top); left: var(--left); padding: 6px 12px 9px; background: var(--glass); border-radius: 4px; }
 #time { display: block; font-size: 34px; font-weight: 700; line-height: 1; min-width: 86px; }

@@ -1,9 +1,15 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF, groundHeight } from '../track/layout';
 import { surfaceHeight, wrap, type Track } from '../track/track';
+import { farmhouse, foliageMaterial, plants } from './foliage';
 import { canvasTexture, random } from './textures';
-import { CHUNKS } from './trackMesh';
+import { CHUNKS, grassMaterial } from './trackMesh';
+
+export interface SceneryTextures {
+  grass: THREE.Texture;
+  tiles: THREE.Texture;
+  plaster: THREE.Texture;
+}
 
 const LAKE = { x: 900, z: -830, rx: 380, rz: 210, level: -9 };
 const lakeAmount = (x: number, z: number): number => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
@@ -43,7 +49,7 @@ function terrainHeight(x: number, z: number, dist: number): number {
   return base + (LAKE.level - 7 - base) * lake;
 }
 
-function buildTerrain(track: Track, dist: TrackDistance): THREE.Mesh {
+function buildTerrain(dist: TrackDistance, grass: THREE.Texture): THREE.Mesh {
   const cell = 40;
   const x0 = -2200, x1 = 3240, z0 = -2920, z1 = 800;
   const nx = Math.round((x1 - x0) / cell);
@@ -51,7 +57,7 @@ function buildTerrain(track: Track, dist: TrackDistance): THREE.Mesh {
   const pos = new Float32Array((nx + 1) * (nz + 1) * 3);
   const col = new Float32Array(pos.length);
   const idx: number[] = [];
-  const tones = ['#8a9c4c', '#a8a452', '#c4ad5c', '#6f8f45', '#93a556'].map((c) => new THREE.Color(c));
+  const tones = ['#7f9145', '#9c9a4c', '#b9a357', '#6f8a3c', '#87994d'].map((c) => new THREE.Color(c));
   const c = new THREE.Color();
   let p = 0;
   for (let j = 0; j <= nz; j++)
@@ -78,60 +84,8 @@ function buildTerrain(track: Track, dist: TrackDistance): THREE.Mesh {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  void track;
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-}
-
-function tinted(g: THREE.BufferGeometry, color: string, shade = 0): THREE.BufferGeometry {
-  const flat = g.index ? g.toNonIndexed() : g;
-  flat.deleteAttribute('uv');
-  flat.computeVertexNormals();
-  flat.computeBoundingBox();
-  const { min, max } = flat.boundingBox!;
-  const y = flat.attributes.position!;
-  const c = new THREE.Color(color);
-  const out = new Float32Array(y.count * 3);
-  for (let i = 0; i < y.count; i++) {
-    const f = 1 - shade * (1 - (y.getY(i) - min.y) / Math.max(0.01, max.y - min.y));
-    out.set([c.r * f, c.g * f, c.b * f], i * 3);
-  }
-  flat.setAttribute('color', new THREE.BufferAttribute(out, 3));
-  return flat;
-}
-
-const at = (g: THREE.BufferGeometry, x: number, y: number, z: number): THREE.BufferGeometry => g.translate(x, y, z);
-
-function plants(): THREE.BufferGeometry[] {
-  const trunk = (h: number, r: number): THREE.BufferGeometry => tinted(at(new THREE.CylinderGeometry(r * 0.7, r, h, 5), 0, h / 2, 0), '#6b4f38');
-  const profile = [[0.05, 0], [0.85, 1.2], [1.05, 3.4], [0.8, 7], [0.35, 10], [0, 11.6]].map(([r, y]) => new THREE.Vector2(r, y! + 0.6));
-  const cypress = mergeGeometries([trunk(1, 0.25), tinted(new THREE.LatheGeometry(profile, 7), '#4d6f3e', 0.4)]);
-  const pine = mergeGeometries([
-    trunk(7, 0.32),
-    tinted(at(new THREE.IcosahedronGeometry(3.6, 1).scale(1.15, 0.42, 1.15), 0, 8, 0), '#548043', 0.4),
-    tinted(at(new THREE.IcosahedronGeometry(2.2, 1).scale(1.1, 0.5, 1.1), 1.4, 9.2, 0.6), '#4a7a3c', 0.35),
-  ]);
-  const oak = mergeGeometries([
-    trunk(2.4, 0.3),
-    tinted(at(new THREE.IcosahedronGeometry(2.6, 1), 0, 4.2, 0), '#567f38', 0.5),
-    tinted(at(new THREE.IcosahedronGeometry(1.8, 1), 1.7, 3.7, 0.8), '#648c40', 0.5),
-    tinted(at(new THREE.IcosahedronGeometry(1.7, 1), -1.5, 3.9, -0.9), '#4c7433', 0.5),
-  ]);
-  return [cypress, pine, oak];
-}
-
-function farmhouse(): THREE.BufferGeometry {
-  const roof = (w: number, d: number, h: number): THREE.BufferGeometry => {
-    const s = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.5, 0), new THREE.Vector2(w / 2 + 0.5, 0), new THREE.Vector2(0, h)]);
-    return new THREE.ExtrudeGeometry(s, { depth: d + 1, bevelEnabled: false }).translate(0, 0, -d / 2 - 0.5);
-  };
-  const windows = [-3, 0, 3].flatMap((x) => [2.2, 5.2].map((y) => tinted(new THREE.BoxGeometry(1, 1.4, 0.1).translate(x, y, 6.02), '#4a5a4c')));
-  return mergeGeometries([
-    tinted(new THREE.BoxGeometry(10, 9, 12).translate(0, 2.5, 0), '#d9b27c'),
-    tinted(roof(10, 12, 2.6).translate(0, 7, 0), '#a8573a'),
-    tinted(new THREE.BoxGeometry(6, 6, 7).translate(7.5, 1, -1), '#cfa46c'),
-    tinted(roof(6, 7, 1.7).translate(7.5, 4, -1), '#9a4c32'),
-    ...windows,
-  ]);
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  return new THREE.Mesh(g, grassMaterial(grass, { vertexColors: true }));
 }
 
 export interface PhotoGate {
@@ -142,12 +96,17 @@ export interface PhotoGate {
 export class Scenery {
   readonly group = new THREE.Group();
   private readonly lights: THREE.MeshBasicMaterial[] = [];
+  private readonly levels: { near: THREE.InstancedMesh; far?: THREE.InstancedMesh }[] = [];
   private readonly water: THREE.MeshStandardMaterial;
 
-  constructor(private readonly track: Track) {
+  /** Materiali che riflettono il cielo. */
+  readonly glossy: THREE.MeshStandardMaterial[];
+
+  constructor(private readonly track: Track, private readonly tex: SceneryTextures) {
     const dist = new TrackDistance(track);
-    this.group.add(buildTerrain(track, dist));
+    this.group.add(buildTerrain(dist, tex.grass));
     this.water = new THREE.MeshStandardMaterial({ color: '#3f7f96', roughness: 0.12, metalness: 0.35 });
+    this.glossy = [this.water];
     const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2).scale(LAKE.rx * 1.12, 1, LAKE.rz * 1.12), this.water);
     lake.position.set(LAKE.x, LAKE.level, LAKE.z);
     this.group.add(lake);
@@ -164,20 +123,40 @@ export class Scenery {
   private plant(dist: TrackDistance): void {
     const { track } = this;
     const rnd = random(2026);
-    const kinds = [...plants(), farmhouse()];
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const leaves = foliageMaterial();
+    const house = farmhouse();
+    const light = plants(true);
+    const kinds: [THREE.BufferGeometry, THREE.Material][][] = [
+      ...plants().map((g): [THREE.BufferGeometry, THREE.Material][] => [[g, leaves]]),
+      [[house.walls, new THREE.MeshLambertMaterial({ map: this.tex.plaster, vertexColors: true })], [house.roof, new THREE.MeshLambertMaterial({ map: this.tex.tiles, vertexColors: true })]],
+    ];
+    // Ombra morbida ai piedi degli alberi vicini alla pista: senza, sembrano appoggiati
+    const pool = canvasTexture(64, 64, (g) => {
+      const fade = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+      fade.addColorStop(0, 'rgba(12,18,8,.62)');
+      fade.addColorStop(0.55, 'rgba(12,18,8,.34)');
+      fade.addColorStop(1, 'rgba(12,18,8,0)');
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 64, 64);
+    }, false);
+    const shadeMat = new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 });
+    const shadeGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    const spread = [2.6, 6, 4.6];
     const per = track.n / CHUNKS;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     for (let c = 0; c < CHUNKS; c++) {
       const lists: THREE.Matrix4[][] = kinds.map(() => []);
+      const shades: THREE.Matrix4[] = [];
       const put = (kind: number, i: number, d: number, scale: number, min: number, sink: number): void => {
         const x = track.x[i]! + track.tz[i]! * d;
         const z = track.z[i]! - track.tx[i]! * d;
         const away = dist.at(x, z);
         if (away < min || lakeAmount(x, z) < 1.2) return;
         const y = (away < 44 ? groundHeight(x, z) - 0.4 : terrainHeight(x, z, away)) - sink;
+        const reach = spread[kind];
+        if (reach && away < 42) shades.push(new THREE.Matrix4().makeScale(reach * scale, 1, reach * scale).setPosition(x, groundHeight(x, z) + 0.12, z));
         q.setFromAxisAngle(up, rnd() * Math.PI * 2);
         lists[kind]!.push(m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(scale, scale * (0.85 + rnd() * 0.35), scale)).clone());
       };
@@ -199,11 +178,32 @@ export class Scenery {
       }
       lists.forEach((list, kind) => {
         if (list.length === 0) return;
-        const mesh = new THREE.InstancedMesh(kinds[kind]!, mat, list.length);
-        list.forEach((mx, j) => mesh.setMatrixAt(j, mx));
-        mesh.computeBoundingSphere();
-        this.group.add(mesh);
+        const near = kinds[kind]!.map(([geo, mat]) => this.addInstances(geo, mat, list))[0]!;
+        if (light[kind]) this.levels.push({ near, far: this.addInstances(light[kind]!, leaves, list) });
       });
+      if (shades.length) this.addInstances(shadeGeo, shadeMat, shades);
+    }
+  }
+
+  private addInstances(geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[]): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((mx, j) => mesh.setMatrixAt(j, mx));
+    mesh.computeBoundingSphere();
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** Oggetti piccoli, visibili solo da vicino. */
+  nearOnly(meshes: THREE.InstancedMesh[]): void {
+    this.levels.push(...meshes.map((near) => ({ near })));
+  }
+
+  /** Alberi dettagliati solo vicino a chi guarda. */
+  updateDetail(eye: THREE.Vector3): void {
+    for (const { near, far } of this.levels) {
+      const { center, radius } = near.boundingSphere!;
+      near.visible = center.distanceTo(eye) < radius + 130;
+      if (far) far.visible = !near.visible;
     }
   }
 
@@ -271,19 +271,33 @@ export class Scenery {
       lamp.position.set((i - 2) * 1.2, 5.3, 0.66);
       gate.add(lamp);
     }
-    const crowd = canvasTexture(512, 256, (c) => {
-      c.fillStyle = '#3b3f47';
-      c.fillRect(0, 0, 512, 256);
+    const crowd = canvasTexture(1024, 512, (c) => {
       const rnd = random(12);
-      const tones = ['#c4100f', '#f2c417', '#f1efe9', '#31517f', '#d8dbe0', '#8a2320', '#e0a679'];
-      for (let y = 0; y < 14; y++)
-        for (let x = 0; x < 64; x++) {
-          if (rnd() < 0.12) continue;
+      const tones = ['#a81513', '#d9ae1a', '#e4e1d8', '#2c4870', '#aab0b8', '#6d1d1b', '#2b2e34', '#7a8a96'];
+      const skin = ['#d6a383', '#c08a68', '#8a5a40', '#e2b698'];
+      c.fillStyle = '#23262c';
+      c.fillRect(0, 0, 1024, 512);
+      for (let y = 0; y < 16; y++) {
+        c.fillStyle = 'rgba(120,126,134,.55)';
+        c.fillRect(0, y * 32 + 27, 1024, 5);
+        for (let x = 0; x < 68; x++) {
+          if (rnd() < 0.14) continue;
+          const px = x * 15 + rnd() * 5 + 4;
+          const py = y * 32 + 9 + rnd() * 4;
           c.fillStyle = tones[Math.floor(rnd() * tones.length)]!;
-          c.fillRect(x * 8 + rnd() * 2, y * 18 + 5, 6, 10);
-          c.fillStyle = '#d9a684';
-          c.fillRect(x * 8 + 1 + rnd() * 2, y * 18, 4, 5);
+          c.beginPath();
+          c.ellipse(px, py + 13, 6.4, 9, 0, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = skin[Math.floor(rnd() * skin.length)]!;
+          c.beginPath();
+          c.arc(px, py, 3.6, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = rnd() > 0.35 ? '#2a211b' : tones[Math.floor(rnd() * tones.length)]!;
+          c.beginPath();
+          c.arc(px, py - 1, 3.9, Math.PI, 0);
+          c.fill();
         }
+      }
     });
     crowd.repeat.set(3, 1);
     const seats = new THREE.MeshLambertMaterial({ map: crowd, side: THREE.DoubleSide });

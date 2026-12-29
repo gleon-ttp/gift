@@ -45,4 +45,4 @@ npm ci && npm run dev     # test: npm test, build: npm run build
 - `src/render` modelli e materiali; `scripts/models/build.py` genera `car.glb`
 - `?auto=8` fa guidare il pilota automatico a velocità 8x, per collaudo
 
-Asfalto e cielo dei riflessi: [Poly Haven](https://polyhaven.com), licenza CC0.
+Texture di asfalto, erba, ghiaia, coppi e intonaco: [Poly Haven](https://polyhaven.com), licenza CC0. Suoni e musiche sono sintetizzati dal codice; la melodia di "Tanti auguri" è di pubblico dominio.
