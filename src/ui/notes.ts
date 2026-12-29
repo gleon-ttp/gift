@@ -35,7 +35,7 @@ export class NotesSystem implements System {
     this.notes = findCorners(track).map((c) => ({ start: c.start, end: c.end, title: c.name, detail: `${c.speed} km/h`, icon: arrow(c.side, c.angle) }));
     for (const [, cp] of world.each(Checkpoint)) {
       const s = cp.at * track.length;
-      this.notes.push({ start: s, end: s, title: cp.memory.title, detail: 'foto', icon: '<path d="M7 14h34v24H7zM12 33l8-9 6 6 4-4 6 7"/>' });
+      this.notes.push({ start: s, end: s, title: cp.memory.title, detail: cp.memory.file ? 'foto' : 'per te', icon: cp.memory.file ? '<path d="M7 14h34v24H7zM12 33l8-9 6 6 4-4 6 7"/>' : '<path d="M7 12h34v26H7zM8 14l16 14 16-14"/>' });
     }
     this.notes.push({ start: track.length, end: track.length + 1, title: 'Traguardo', detail: '', icon: '<path d="M13 43V8h24l-6 8 6 8H13"/>' });
     this.notes.sort((a, b) => a.start - b.start);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseMemories } from '../src/game/memories';
+import { readFileSync } from 'node:fs';
+import { parseFinale, parseMemories } from '../src/game/memories';
 import { quarterTurnError, wheelAngle } from '../src/systems/input';
 
 /** Angoli W3C (beta, gamma) che il sensore riporta per questa verticale in assi dispositivo. */
@@ -52,6 +53,18 @@ describe('memories.json', () => {
     expect(m.map((x) => x.at)).toEqual([1 / 3, 2 / 3]);
     expect(m[0]!.title).toBe('Ricordo 1');
     expect(m[1]!.url).toContain('./assets/memories/b%20c.jpg?v=');
+  });
+  it('una voce senza foto è un messaggio e non conta tra i ricordi', () => {
+    const m = parseMemories({ memories: [{ title: 'Ciao', caption: 'Testo', at: 0.03 }, { file: 'a.jpg', at: 0.2 }] }, './');
+    expect(m.map((x) => [x.title, x.heading, x.url === ''])).toEqual([['Messaggio', 'Ciao', true], ['Ricordo 1', '', false]]);
+    expect(parseFinale(null).greeting).not.toBe('');
+  });
+  it('il file pubblicato ha il messaggio, sei foto con didascalia e gli auguri', () => {
+    const raw: unknown = JSON.parse(readFileSync('public/memories.json', 'utf8'));
+    const m = parseMemories(raw, './');
+    expect(m.map((x) => x.file)).toEqual(['', ...[1, 2, 3, 4, 5, 6].map((i) => `foto-${i}.jpg`)]);
+    expect(m.every((x) => x.caption !== '')).toBe(true);
+    expect(parseFinale(raw).greeting).toMatch(/buon compleanno/);
   });
   it('ordina per posizione e ignora un JSON inatteso', () => {
     expect(parseMemories({ memories: [{ file: 'b', at: 0.8 }, { file: 'a', at: 0.1 }] }, './').map((x) => x.file)).toEqual(['a', 'b']);

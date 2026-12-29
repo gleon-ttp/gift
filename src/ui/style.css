@@ -153,21 +153,37 @@ figure { background: var(--paper); color: var(--ink); padding: 10px 10px 0; bord
 figure img { display: block; max-width: 100%; min-height: 0; flex: 0 1 auto; object-fit: contain; max-height: 62vh; max-height: 62dvh; margin: 0 auto; background: #d9d5c8; }
 figure img.broken { display: none; }
 figcaption { padding: 12px 6px 14px; }
-figcaption h2 { font-size: 30px; font-weight: 800; line-height: 1; }
-figcaption p:empty { display: none; }
-figcaption p { font-size: 17px; margin-top: 4px; text-wrap: pretty; }
+figcaption h2 { font-size: 34px; font-weight: 800; line-height: 1; margin-bottom: 6px; }
+figcaption :is(h2, p):empty { display: none; }
+figcaption p { font-size: 21px; font-weight: 600; line-height: 1.25; text-wrap: pretty; }
+.message figcaption { padding: 14px 14px 18px; }
+.message h2 { font-size: 54px; }
+figure img { animation: develop 1.5s ease-out; }
+@keyframes develop { from { opacity: 0; filter: grayscale(1) brightness(1.7) contrast(0.5); } }
 figcaption .primary { margin-top: 14px; }
 #pause .primary { max-width: 440px; }
 @keyframes arrive { from { opacity: 0; transform: translateY(26px); } }
 #pause h2 { font-size: 56px; font-weight: 800; line-height: 1; }
 #pause-note:empty { display: none; }
 #pause-note { max-width: 34ch; text-align: center; }
-#finish h2 { font-size: 44px; font-weight: 800; line-height: 0.9; text-shadow: 0 2px 20px rgb(21 23 28 / 0.6); }
-#finish-time { display: block; font-size: 92px; font-weight: 800; line-height: 0.95; color: var(--yellow); text-shadow: 0 2px 20px rgb(21 23 28 / 0.6); }
-#gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; margin-bottom: 12px; }
-#gallery:empty { display: none; }
-#gallery button { aspect-ratio: 1; padding: 0; border-radius: 3px; overflow: hidden; background: #3a3d44; font: 700 20px var(--tight); }
-#gallery img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+
+/* Parole che affiorano una alla volta, come inchiostro che si asciuga */
+.word { display: inline-block; white-space: nowrap; }
+.ink { display: inline-block; animation: ink 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) backwards; }
+@keyframes ink { from { opacity: 0; filter: blur(7px); transform: translateY(0.55em) rotate(-3deg); } }
+.late { animation: late 0.45s ease-out var(--after, 0s) backwards; }
+@keyframes late { from { opacity: 0; visibility: hidden; transform: translateY(10px); } }
+
+#finish { background: rgb(12 14 24 / 0.78); animation: dusk 1.2s ease-out; text-align: center; gap: 10px; }
+@keyframes dusk { from { background: rgb(12 14 24 / 0); } }
+#fireworks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#finish > :not(canvas) { position: relative; }
+#finish-text { font-size: clamp(20px, 3.2vw, 34px); font-weight: 600; text-shadow: 0 2px 14px rgb(12 14 24 / 0.9); }
+#finish-title { font-size: clamp(60px, 11.5vw, 150px); font-weight: 800; line-height: 0.92; color: var(--yellow); max-width: 12em; text-wrap: balance; text-shadow: 0 3px 24px rgb(12 14 24 / 0.75); }
+#finish-title .ink { animation-name: pop; animation-duration: 0.6s; animation-timing-function: cubic-bezier(0.2, 1.7, 0.4, 1); }
+@keyframes pop { from { opacity: 0; transform: translateY(0.4em) scale(0.3) rotate(-14deg); } }
+#finish .end { width: 100%; max-width: 320px; margin-top: 12px; animation: late 0.45s ease-out var(--after, 0s) backwards; }
+#finish-time { font-size: 15px; font-variant-numeric: tabular-nums; margin-bottom: 8px; text-shadow: 0 1px 8px rgb(12 14 24 / 0.9); }
 
 /* ---------- Telefono in orizzontale (posizione da volante) ---------- */
 @media (orientation: landscape) {
@@ -192,6 +208,7 @@ figcaption .primary { margin-top: 14px; }
   figure { flex-direction: row; align-items: flex-end; padding: 8px 0 8px 8px; max-width: 100%; }
   figure img { max-height: calc(100dvh - var(--top) - var(--bottom) - 20px); max-width: calc(100vw - var(--left) - var(--right) - 270px); margin: 0; flex: none; }
   figcaption { padding: 6px 16px; width: 222px; flex: none; }
+  .message figcaption { padding: 10px 24px 14px 16px; width: min(540px, 86vw); }
   .screen.dim { gap: 12px; }
 }
 @media (orientation: landscape) and (max-height: 460px) {
@@ -203,13 +220,17 @@ figcaption .primary { margin-top: 14px; }
   header p { font-size: 15px; margin-top: 8px; }
   #settings h2 { font-size: 26px; }
   #settings .options { margin-bottom: 8px; }
-  #finish-time { font-size: 80px; }
+  #finish .end { margin-top: 4px; }
   #pause h2 { font-size: 40px; }
 }
 @media (orientation: landscape) and (max-height: 340px) {
   #map { zoom: 0.72; left: calc(var(--left) / 0.72); top: calc((var(--top) + 92px) / 0.72); }
   #controls #brake, #controls #gas, body.tilt #brake, body.tilt #gas { height: 92px; }
   .choice legend { font-size: 14px; }
+  figcaption p { font-size: 18px; }
+  #finish { gap: 4px; }
+  #finish-title { font-size: 62px; }
+  .message h2 { font-size: 42px; }
   #full li { font-size: 14px; grid-template-columns: 26px 1fr; gap: 8px; }
   #full li svg { width: 26px; }
   #full p { font-size: 14px; }
@@ -225,9 +246,18 @@ figcaption .primary { margin-top: 14px; }
 /* iPad: strumenti e pedali proporzionati allo schermo */
 @media (min-width: 740px) and (min-height: 600px) {
   .clock, .side, #map, #dash, #toast, .screen .panel, #pause .row, #pause .primary { zoom: 1.3; }
+  figcaption p { font-size: 27px; }
+  .message h2 { font-size: 76px; }
+  figcaption .primary { min-height: 68px; font-size: 25px; }
+  #finish .end { zoom: 1.35; }
   body.tilt #gas, body.tilt #brake { width: 170px; height: 190px; }
   body.manual .paddle { width: 92px; height: 78px; bottom: calc(var(--bottom) + 208px); }
   body:not(.tilt) .paddle { bottom: calc(var(--bottom) + 160px); }
+}
+@media (orientation: landscape) and (min-width: 740px) and (min-height: 600px) {
+  figure img { max-width: calc(100vw - var(--left) - var(--right) - 350px); }
+  figcaption { width: 302px; }
+  .message figcaption { width: 720px; }
 }
 /* A schermo intero l'iPad disegna una X in alto a sinistra: le si lascia posto */
 body.apple-full .clock { margin-left: 52px; }

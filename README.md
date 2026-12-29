@@ -16,10 +16,11 @@ Il repository e il sito sono pubblici: chiunque abbia il link vede le foto.
 Didascalie e ricordi in più si cambiano in `public/memories.json`. Per aggiungerne uno basta una voce:
 
 ```json
-{ "file": "foto-7.jpg", "title": "Ricordo 7", "caption": "Testo", "at": 0.95 }
+{ "file": "foto-7.jpg", "caption": "Testo", "at": 0.95 }
 ```
 
 `at` è il punto del giro (0 = partenza, 1 = traguardo). Se lo togli da tutte le voci, i ricordi si distribuiscono da soli.
+Una voce senza `file` è un messaggio (`title` e `caption`). Le parole del traguardo stanno in `finale`.
 
 ## Comandi
 

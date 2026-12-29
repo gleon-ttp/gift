@@ -136,7 +136,7 @@ function farmhouse(): THREE.BufferGeometry {
 
 export interface PhotoGate {
   /** Schermo del portale: riceve la foto appena caricata. */
-  setPhoto(img: HTMLImageElement | null): void;
+  setPhoto(img: HTMLImageElement | null | HTMLCanvasElement): void;
 }
 
 export class Scenery {

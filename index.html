@@ -126,7 +126,7 @@
         <figcaption>
           <h2 id="memory-title"></h2>
           <p id="memory-caption"></p>
-          <button id="btn-resume" class="primary">Riprendi gara</button>
+          <button id="btn-resume" class="primary late">Riprendi gara</button>
         </figcaption>
       </figure>
     </section>
@@ -145,15 +145,13 @@
       </div>
     </section>
 
-    <section id="finish" class="screen" role="dialog" aria-modal="true" aria-labelledby="finish-title" hidden>
-      <header>
-        <h2 id="finish-title">Giro completato</h2>
-        <output id="finish-time"></output>
-        <p id="finish-note"></p>
-      </header>
-      <div class="panel">
-        <div id="gallery"></div>
-        <button id="btn-again" class="primary">Un altro giro</button>
+    <section id="finish" class="screen dim" role="dialog" aria-modal="true" aria-labelledby="finish-title" hidden>
+      <canvas id="fireworks" aria-hidden="true"></canvas>
+      <p id="finish-text"></p>
+      <h2 id="finish-title"></h2>
+      <div class="end">
+        <p id="finish-time"></p>
+        <button id="btn-again" class="primary late">Riparti da zero</button>
       </div>
     </section>
     <noscript>Per giocare serve JavaScript.</noscript>

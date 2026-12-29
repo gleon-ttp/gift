@@ -12,6 +12,7 @@ export class AudioSystem implements System {
   private master!: GainNode;
   private oscs: { osc: OscillatorNode; ratio: number }[] = [];
   private tone!: BiquadFilterNode;
+  private noise!: AudioBuffer;
   private engine!: GainNode;
   private wind!: GainNode;
   private tyres!: GainNode;
@@ -56,6 +57,7 @@ export class AudioSystem implements System {
       this.oscs.push({ osc, ratio });
     }
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    this.noise = buffer;
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const noise = (type: BiquadFilterType, freq: number, q: number): GainNode => {
@@ -91,6 +93,23 @@ export class AudioSystem implements System {
 
   chime(): void {
     [659, 880, 1175].forEach((f, i) => setTimeout(() => this.blip(f, 0.5, 0.14), i * 110));
+  }
+
+  /** Scoppio lontano di un fuoco d'artificio. */
+  boom(): void {
+    if (this.ctx?.state !== 'running' || this.muted) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    src.buffer = this.noise;
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1100 + Math.random() * 700, t);
+    f.frequency.exponentialRampToValueAtTime(110, t + 0.7);
+    g.gain.setValueAtTime(0.16 + Math.random() * 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1);
+    src.connect(f).connect(g).connect(this.ctx.destination);
+    src.start(t, Math.random(), 1);
   }
 
   thud(speed: number): void {

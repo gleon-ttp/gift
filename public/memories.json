@@ -1,10 +1,19 @@
 {
   "memories": [
-    {"file": "foto-1.jpg", "title": "Ricordo 1", "caption": "", "at": 0.174},
-    {"file": "foto-2.jpg", "title": "Ricordo 2", "caption": "", "at": 0.33},
-    {"file": "foto-3.jpg", "title": "Ricordo 3", "caption": "", "at": 0.472},
-    {"file": "foto-4.jpg", "title": "Ricordo 4", "caption": "", "at": 0.629},
-    {"file": "foto-5.jpg", "title": "Ricordo 5", "caption": "", "at": 0.772},
-    {"file": "foto-6.jpg", "title": "Ricordo 6", "caption": "", "at": 0.903}
-  ]
+    {
+      "title": "Ciao, ehilà!",
+      "caption": "Ti ho fatto questo piccolo pensiero perché il tuo regalo, purtroppo, è ancora in transito. Prova a giocarci e dimmi cosa ne pensi.",
+      "at": 0.035
+    },
+    { "file": "foto-1.jpg", "caption": "Qua fai un po' lo scemo…", "at": 0.174 },
+    { "file": "foto-2.jpg", "caption": "Qui alla mia laurea (belli anche)", "at": 0.33 },
+    { "file": "foto-3.jpg", "caption": "Qui balliamo Samba do Brasil per la tua maturità", "at": 0.472 },
+    { "file": "foto-4.jpg", "caption": "Qui la foto di rito davanti alle Pale di San Martino (2025)", "at": 0.629 },
+    { "file": "foto-5.jpg", "caption": "Qua fai di nuovo un po' lo scemo (come ho fatto anche io)", "at": 0.772 },
+    { "file": "foto-6.jpg", "caption": "E qui l'ultima esperienza insieme (andata male, ma ci siamo divertiti lo stesso)", "at": 0.903 }
+  ],
+  "finale": {
+    "text": "In attesa dell'arrivo del tuo regalo...",
+    "greeting": "Tanti auguri di buon compleanno!"
+  }
 }

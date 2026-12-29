@@ -17,8 +17,10 @@ import { CAMERA_MODES, CameraSystem, CarViewSystem, ParticleSystem, RenderPose, 
 import { buildTrack } from './track/track';
 import { formatTime } from './ui/format';
 import { canFullscreen, enterFullscreen, exitFullscreen, inFullscreen, isApple, isInstalled, isTouch, onFullscreenChange } from './ui/fullscreen';
+import { Fireworks } from './ui/fireworks';
 import { $, HudSystem } from './ui/hud';
 import { NotesSystem } from './ui/notes';
+import { reveal } from './ui/reveal';
 
 interface Settings {
   steer: 'tilt' | 'touch';
@@ -53,6 +55,22 @@ const save = (): void => {
     /* navigazione privata: si gioca lo stesso */
   }
 };
+
+/** Cartellone di un messaggio senza foto. */
+function titleBoard(title: string): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 448;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f2c417';
+  g.fillRect(0, 0, 768, 448);
+  g.fillStyle = '#15171c';
+  g.font = '800 190px "Sofia Sans Extra Condensed Variable"';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(title, 384, 236, 690);
+  return c;
+}
 
 async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -123,23 +141,24 @@ async function boot(): Promise<void> {
   world.addSystem(audio);
 
   // ---------- Ricordi ----------
-  const memories = await loadMemories(import.meta.env.BASE_URL);
+  const { memories, finale } = await loadMemories(import.meta.env.BASE_URL);
+  const marks = new Map<Memory, HTMLElement>();
   const photos = new Map<Memory, Promise<HTMLImageElement | null>>();
   memories.forEach((memory, order) => {
     world.create(new Checkpoint(order, memory.at, memory));
     const gate = scenery.addPhotoGate(memory.at);
+    if (!memory.file) return gate.setPhoto(titleBoard(memory.heading || 'Ciao!'));
     const photo = loadImage(memory.url);
     photos.set(memory, photo);
     void photo.then((img) => gate.setPhoto(img));
-    $('route').append(document.createElement('li'));
+    marks.set(memory, $('route').appendChild(document.createElement('li')));
   });
   const notes = new NotesSystem(track, race, world);
   world.addSystem(notes);
-  const marks = [...$('route').children];
   const km = (track.length / 1000).toFixed(0);
   const words = ['', 'un ricordo', 'due ricordi', 'tre ricordi', 'quattro ricordi', 'cinque ricordi', 'sei ricordi', 'sette ricordi', 'otto ricordi'];
-  const many = words[memories.length] ?? `${memories.length} ricordi`;
-  $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${memories.length ? `, con ${many} lungo la strada` : ''}.`;
+  const many = words[photos.size] ?? `${photos.size} ricordi`;
+  $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${photos.size ? `, con ${many} lungo la strada` : ''}.`;
 
   // ---------- Schermate ----------
   const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu'), settings: $('settings'), full: $('full') };
@@ -200,23 +219,32 @@ async function boot(): Promise<void> {
   best();
 
   let photoRequest = 0;
-  let galleryOpen = false;
-  const openPhoto = async (memory: Memory): Promise<void> => {
+  const openMemory = async (memory: Memory): Promise<void> => {
     const request = ++photoRequest;
     const img = $<HTMLImageElement>('memory-photo');
-    $('memory-title').textContent = memory.title;
-    $('memory-caption').textContent = memory.caption;
+    const card = $('memory');
+    card.classList.toggle('message', !memory.file);
     img.classList.add('broken');
-    $('btn-resume').textContent = galleryOpen ? 'Chiudi' : 'Riprendi gara';
+    // Prima la foto si sviluppa, poi arrivano le parole, infine il pulsante.
+    const photo = (await photos.get(memory)) ?? null;
+    if (request !== photoRequest) return;
+    if (photo) {
+      img.src = photo.src;
+      img.alt = memory.caption || memory.title;
+      img.classList.remove('broken');
+    }
+    let at = photo ? 750 : 350;
+    at = reveal($('memory-title'), memory.heading, { delay: at, step: 140 });
+    at = reveal($('memory-caption'), memory.caption, { delay: at + (memory.heading ? 250 : 0), step: memory.file ? 110 : 85 });
+    card.style.setProperty('--after', `${Math.round(at + 150)}ms`);
     show('memory');
-    const photo = await photos.get(memory);
-    if (request !== photoRequest || !photo) return;
-    img.src = photo.src;
-    img.alt = memory.caption || memory.title;
-    img.classList.remove('broken');
   };
 
   // ---------- Eventi di gioco ----------
+  const fireworks = new Fireworks($<HTMLCanvasElement>('fireworks'), () => audio.boom());
+  let finaleTimer = 0;
+  // Un pulsante che compare in ritardo prende il fuoco solo quando si vede.
+  document.querySelectorAll<HTMLElement>('.late').forEach((b) => b.addEventListener('animationstart', () => b.focus({ preventScroll: true })));
   let wakeLock: WakeLockSentinel | null = null;
   const keepAwake = async (): Promise<void> => {
     try {
@@ -242,15 +270,15 @@ async function boot(): Promise<void> {
     audio.blip(880, 0.4);
     big('Via!', 900);
   });
-  events.on('checkpoint', ({ checkpoint, total }) => {
-    marks[checkpoint.order]?.classList.add('got');
-    toast(`Ricordo ${checkpoint.order + 1} di ${total}`);
+  events.on('checkpoint', ({ checkpoint }) => {
+    const { memory } = checkpoint;
+    marks.get(memory)?.classList.add('got');
+    toast(memory.file ? `Ricordo ${[...marks.keys()].indexOf(memory) + 1} di ${marks.size}` : 'Un messaggio per te');
     audio.chime();
     navigator.vibrate?.(30);
   });
   events.on('memory', ({ checkpoint }) => {
-    galleryOpen = false;
-    void openPhoto(checkpoint.memory);
+    void openMemory(checkpoint.memory);
   });
   events.on('countdown', ({ left }) => {
     show(null);
@@ -263,6 +291,15 @@ async function boot(): Promise<void> {
     audio.thud(speed);
     navigator.vibrate?.(Math.min(80, 20 + speed * 3));
   });
+  const showFinale = (): void => {
+    const waited = reveal($('finish-text'), finale.text, { delay: 500, step: 150 });
+    const party = waited + (finale.text ? 600 : 0);
+    const end = reveal($('finish-title'), finale.greeting, { delay: party, step: 55, letters: true });
+    $('finish-title').setAttribute('aria-label', finale.greeting);
+    $('finish').style.setProperty('--after', `${Math.round(end + 1500)}ms`);
+    show('finish');
+    finaleTimer = window.setTimeout(() => fireworks.start(), Math.max(0, party - 500));
+  };
   events.on('finish', ({ time }) => {
     const record = settings.best === null || time < settings.best;
     const before = settings.best;
@@ -270,30 +307,10 @@ async function boot(): Promise<void> {
       settings.best = time;
       save();
     }
-    $('finish-time').textContent = formatTime(time);
-    $('finish-note').textContent = record ? (before ? `Nuovo record: ${formatTime(before - time)} meglio di prima.` : `${km} chilometri tutti d'un fiato.`) : `Il record resta ${formatTime(before!)}.`;
-    $('gallery').replaceChildren(
-      ...memories.map((m, i) => {
-        const b = document.createElement('button');
-        b.setAttribute('aria-label', `Rivedi: ${m.title}`);
-        b.textContent = String(i + 1);
-        void photos.get(m)?.then((img) => {
-          if (!img) return;
-          const thumb = new Image();
-          thumb.src = img.src;
-          thumb.alt = '';
-          b.replaceChildren(thumb);
-        });
-        b.addEventListener('click', () => {
-          galleryOpen = true;
-          void openPhoto(m);
-        });
-        return b;
-      }),
-    );
+    $('finish-time').textContent = `Il tuo giro: ${formatTime(time)}${record && before ? ' (nuovo record)' : ''}`;
     big('Traguardo!', 1500);
     audio.chime();
-    setTimeout(() => race.phase === 'finished' && show('finish'), 1700);
+    finaleTimer = window.setTimeout(showFinale, 1700);
   });
 
   // ---------- Pulsanti ----------
@@ -336,6 +353,8 @@ async function boot(): Promise<void> {
     }
   };
   const begin = (): void => {
+    clearTimeout(finaleTimer);
+    fireworks.stop();
     show(null);
     marks.forEach((m) => m.classList.remove('got'));
     input.reset();
@@ -344,11 +363,6 @@ async function boot(): Promise<void> {
   };
   const resume = (): void => {
     audio.unlock();
-    if (galleryOpen) {
-      galleryOpen = false;
-      show('finish');
-      return;
-    }
     photoRequest++;
     show(null);
     director.resume();
