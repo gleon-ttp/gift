@@ -10,6 +10,7 @@ interface Note {
   title: string;
   detail: string;
   icon: string;
+  memory?: boolean;
 }
 
 /** Freccia che piega quanto la curva: 20° appena accennata, 120° quasi a tornare indietro. */
@@ -27,24 +28,32 @@ export class NotesSystem implements System {
   readonly stage = 'frame';
   readonly priority = 55;
   enabled = true;
+  private readonly all: Note[];
+  private readonly corners: Note[];
   private notes: Note[] = [];
   private shown = -1;
   private distance = '';
 
   constructor(track: Track, private readonly race: RaceState, world: World) {
-    this.notes = findCorners(track).map((c) => ({ start: c.start, end: c.end, title: c.name, detail: `${c.speed} km/h`, icon: arrow(c.side, c.angle) }));
+    const notes: Note[] = findCorners(track).map((c) => ({ start: c.start, end: c.end, title: c.name, detail: `${c.speed} km/h`, icon: arrow(c.side, c.angle) }));
     for (const [, cp] of world.each(Checkpoint)) {
       const s = cp.at * track.length;
-      this.notes.push({ start: s, end: s, title: cp.memory.title, detail: cp.memory.file ? 'foto' : 'per te', icon: cp.memory.file ? '<path d="M7 14h34v24H7zM12 33l8-9 6 6 4-4 6 7"/>' : '<path d="M7 12h34v26H7zM8 14l16 14 16-14"/>' });
+      notes.push({ start: s, end: s, title: cp.memory.title, detail: cp.memory.file ? 'foto' : 'per te', icon: cp.memory.file ? '<path d="M7 14h34v24H7zM12 33l8-9 6 6 4-4 6 7"/>' : '<path d="M7 12h34v26H7zM8 14l16 14 16-14"/>', memory: true });
     }
-    this.notes.push({ start: track.length, end: track.length + 1, title: 'Traguardo', detail: '', icon: '<path d="M13 43V8h24l-6 8 6 8H13"/>' });
-    this.notes.sort((a, b) => a.start - b.start);
+    notes.push({ start: track.length, end: track.length + 1, title: 'Traguardo', detail: '', icon: '<path d="M13 43V8h24l-6 8 6 8H13"/>' });
+    this.all = notes.sort((a, b) => a.start - b.start);
+    this.corners = this.all.filter((n) => !n.memory);
   }
 
   update(world: World): void {
     const box = $('notes');
     if (box.hidden === this.enabled) box.hidden = !this.enabled;
     if (!this.enabled || this.race.phase === 'menu') return;
+    const notes = this.race.mode === 'race' ? this.corners : this.all;
+    if (notes !== this.notes) {
+      this.notes = notes;
+      this.shown = -1;
+    }
     for (const [, lap] of world.each(LapProgress)) {
       const i = this.notes.findIndex((n) => n.end > lap.travelled);
       const note = this.notes[i];

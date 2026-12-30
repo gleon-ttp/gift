@@ -1,8 +1,9 @@
 import type { System, World } from '../ecs/world';
+import { Rival } from '../game/rivals';
 import { Checkpoint, DriverInput, LapProgress, RaceState } from '../game/state';
 import { CAR } from '../physics/config';
 import { VehicleState } from '../physics/vehicle';
-import type { Track } from '../track/track';
+import { wrap, type Track } from '../track/track';
 import { formatTime } from './format';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -53,7 +54,7 @@ class Minimap {
     for (let i = from; i < to; i += 8) c.lineTo(this.track.x[i]! * this.scale + this.ox, this.track.z[i]! * this.scale + this.oz);
   }
 
-  draw(car: VehicleState, done: number, checkpoints: Iterable<[unknown, Checkpoint]>): void {
+  draw(car: VehicleState, done: number, checkpoints: Iterable<[unknown, Checkpoint]>, rivals: Iterable<[unknown, Rival]>): void {
     const c = this.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -76,6 +77,13 @@ class Minimap {
       c.fill();
       c.stroke();
     }
+    for (const [, r] of rivals) {
+      const i = wrap(Math.round(r.travelled / this.track.step), this.track.n);
+      c.fillStyle = r.color;
+      c.beginPath();
+      c.arc(this.track.x[i]! * this.scale + this.ox, this.track.z[i]! * this.scale + this.oz, 2.6, 0, Math.PI * 2);
+      c.fill();
+    }
     c.fillStyle = '#ff3b30';
     c.strokeStyle = '#fff';
     c.lineWidth = 1.5;
@@ -91,6 +99,8 @@ export class HudSystem implements System {
   readonly priority = 50;
   private readonly time = $('time');
   private readonly distance = $('distance');
+  private readonly rank = $('rank');
+  private readonly gap = $('gap');
   private readonly speed = $('speed');
   private readonly gear = $('gear');
   private readonly revs: HTMLElement[];
@@ -112,6 +122,27 @@ export class HudSystem implements System {
     if (this.cache.get(el) === value) return;
     this.cache.set(el, value);
     el.textContent = value;
+  }
+
+  /** Posizione e distacco da chi precede (o da chi insegue, se si è primi). */
+  private ranking(world: World, travelled: number, speed: number): void {
+    if (this.race.phase === 'finished') return;
+    let place = 1;
+    let total = 1;
+    let ahead: Rival | null = null;
+    let behind: Rival | null = null;
+    for (const [, r] of world.each(Rival)) {
+      total++;
+      if (r.travelled > travelled) {
+        place++;
+        if (!ahead || r.travelled < ahead.travelled) ahead = r;
+      } else if (!behind || r.travelled > behind.travelled) behind = r;
+    }
+    this.text(this.rank, `${place}°/${total}`);
+    const near = ahead ?? behind;
+    if (!near) return;
+    const seconds = Math.abs(near.travelled - travelled) / Math.max(15, speed);
+    this.text(this.gap, `${near.name} ${ahead ? 'a' : 'dietro di'} ${seconds.toFixed(1).replace('.', ',')} s`);
   }
 
   update(world: World): void {
@@ -137,7 +168,9 @@ export class HudSystem implements System {
         el.style.transform = `scale(${Math.min(1.35, 0.55 + w.load / 9000).toFixed(2)})`;
         el.style.background = `hsl(${Math.round(145 * (1 - Math.min(1, Math.max(0, (w.usage - 0.45) / 0.8))))} 72% 52%)`;
       });
-      this.map.draw(car, lap.travelled / this.track.length, world.each(Checkpoint));
+      const racing = this.race.mode === 'race';
+      if (racing) this.ranking(world, lap.travelled, car.vx);
+      this.map.draw(car, lap.travelled / this.track.length, racing ? [] : world.each(Checkpoint), racing ? world.each(Rival) : []);
     }
   }
 }

@@ -3,16 +3,19 @@ import './ui/style.css';
 import { EventBus } from './ecs/events';
 import { World } from './ecs/world';
 import { loadImage, loadMemories, type Memory } from './game/memories';
-import { Checkpoint, DriverInput, LapProgress, PreviousPose, RaceState, type GameEvents } from './game/state';
+import { LEVELS, Rival, createRivals, standings, type Level } from './game/rivals';
+import { Checkpoint, DriverInput, LapProgress, PreviousPose, RaceState, type GameEvents, type Mode } from './game/state';
 import { VehicleState, placeOnTrack } from './physics/vehicle';
 import { createCar } from './render/car';
-import { Scenery } from './render/scenery';
+import { RivalView } from './render/rivals';
+import { Scenery, type PhotoGate } from './render/scenery';
 import { Sky } from './render/sky';
 import { TrackMesh } from './render/trackMesh';
 import { MIRROR_LAYER } from './render/mirrors';
 import { AudioSystem } from './systems/audio';
 import { HapticSystem } from './systems/haptics';
 import { InputSystem, TILT_RANGE, type TiltFeel } from './systems/input';
+import { RivalSystem } from './systems/rivals';
 import { FIXED_DT, RaceDirector, RaceRulesSystem, VehicleSystem } from './systems/simulation';
 import { CAMERA_MODES, CameraSystem, CarViewSystem, ParticleSystem, RenderPose, type CameraMode } from './systems/view';
 import { buildTrack } from './track/track';
@@ -29,18 +32,20 @@ interface Settings {
   assists: 'on' | 'off';
   feel: TiltFeel;
   notes: 'on' | 'off';
+  level: Level;
   camera: CameraMode;
   sound: boolean;
   best: number | null;
 }
 
-const DEFAULTS: Settings = { steer: isTouch ? 'tilt' : 'touch', gears: 'auto', assists: 'on', feel: 'normale', notes: 'on', camera: 'cockpit', sound: true, best: null };
+const DEFAULTS: Settings = { steer: isTouch ? 'tilt' : 'touch', gears: 'auto', assists: 'on', feel: 'normale', notes: 'on', level: 'medi', camera: 'cockpit', sound: true, best: null };
 const STORE = 'giro-lungo';
 
 function loadSettings(): Settings {
   try {
     const s = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Settings>) };
     if (!(s.feel in TILT_RANGE)) s.feel = DEFAULTS.feel;
+    if (!(s.level in LEVELS)) s.level = DEFAULTS.level;
     if (!CAMERA_MODES.includes(s.camera)) s.camera = DEFAULTS.camera;
     return s;
   } catch {
@@ -103,15 +108,15 @@ async function boot(): Promise<void> {
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const [model, asphalt, asphaltNormal, grass, gravel, tiles, plaster] = await Promise.all([
-    createCar(`${base}models/car.glb`), texture('asphalt'), texture('asphalt_n', false), texture('grass', false), texture('gravel'), texture('tiles'), texture('plaster'),
+  const [model, rivalView, asphalt, asphaltNormal, grass, gravel, tiles, plaster] = await Promise.all([
+    createCar(`${base}models/car.glb`), RivalView.load(`${base}models/rival.glb`, track, race, camera), texture('asphalt'), texture('asphalt_n', false), texture('grass', false), texture('gravel'), texture('tiles'), texture('plaster'),
   ]);
   const trackMesh = new TrackMesh(track, { asphalt, asphaltNormal, grass, gravel });
   const scenery = new Scenery(track, { grass, tiles, plaster });
   scenery.nearOnly(trackMesh.posts);
 
   // Riflessi: il cielo di quest'ora. Si rifanno durante le soste, quando nessuno nota il fotogramma perso.
-  const glossy = [...trackMesh.glossy, ...scenery.glossy];
+  const glossy = [...trackMesh.glossy, ...scenery.glossy, ...rivalView.glossy];
   model.root.traverse((o) => {
     if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
       // Il carbonio satinato riflette poco; la vernice è lucida.
@@ -131,8 +136,8 @@ async function boot(): Promise<void> {
     old?.dispose();
   };
   refreshReflections();
-  scene.add(trackMesh.group, scenery.group, model.root);
-  for (const part of [sky.dome, sky.sun, sky.fill, trackMesh.group, scenery.group]) part.traverse((o) => o.layers.enable(MIRROR_LAYER));
+  scene.add(trackMesh.group, scenery.group, model.root, rivalView.group);
+  for (const part of [sky.dome, sky.sun, sky.fill, trackMesh.group, scenery.group, rivalView.group]) part.traverse((o) => o.layers.enable(MIRROR_LAYER));
 
   // ---------- Sistemi ----------
   const director = new RaceDirector(world, carId, track, race, events);
@@ -152,6 +157,9 @@ async function boot(): Promise<void> {
   audio.prepare();
   race.autopilot = params.has('auto');
   world.addSystem(new VehicleSystem(track, race, events));
+  for (const rival of createRivals()) world.create(rival);
+  world.addSystem(new RivalSystem(track, race));
+  world.addSystem(rivalView);
   world.addSystem(new RaceRulesSystem(track, race, events, director));
   world.addSystem(director);
   world.addSystem(input);
@@ -166,9 +174,11 @@ async function boot(): Promise<void> {
   const { memories, finale } = await loadMemories(import.meta.env.BASE_URL);
   const marks = new Map<Memory, HTMLElement>();
   const photos = new Map<Memory, Promise<HTMLImageElement | null>>();
+  const gates: PhotoGate[] = [];
   memories.forEach((memory, order) => {
     world.create(new Checkpoint(order, memory.at, memory));
     const gate = scenery.addPhotoGate(memory.at);
+    gates.push(gate);
     if (!memory.file) return gate.setPhoto(titleBoard(memory.heading || 'Ciao!'));
     const photo = loadImage(memory.url);
     photos.set(memory, photo);
@@ -184,7 +194,7 @@ async function boot(): Promise<void> {
   $('intro').textContent = `Un solo giro di ${km} chilometri, dall'alba al tramonto${photos.size ? `, con ${many} lungo la strada` : ''}.`;
 
   // ---------- Schermate ----------
-  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu'), settings: $('settings'), full: $('full') };
+  const screens = { memory: $('memory'), pause: $('pause'), finish: $('finish'), menu: $('menu'), settings: $('settings'), full: $('full'), result: $('result') };
   const show = (name: keyof typeof screens | null): void => {
     for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
     if (name && name !== 'menu') screens[name].querySelector<HTMLButtonElement>('.primary')?.focus({ preventScroll: true });
@@ -215,11 +225,12 @@ async function boot(): Promise<void> {
     notes.enabled = settings.notes === 'on';
     input.feel = settings.feel;
     race.assists = settings.assists === 'on';
+    race.level = settings.level;
     car.manual = settings.gears === 'manual';
     document.body.classList.toggle('tilt', input.tilt);
     document.body.classList.toggle('manual', car.manual);
     $('btn-sound').textContent = settings.sound ? 'Togli il suono' : 'Attiva il suono';
-    for (const key of ['steer', 'gears', 'assists', 'feel', 'notes'] as const) {
+    for (const key of ['steer', 'gears', 'assists', 'feel', 'notes', 'level'] as const) {
       const el = document.querySelector<HTMLInputElement>(`input[name="${key}"][value="${settings[key]}"]`);
       if (el) el.checked = true;
     }
@@ -330,7 +341,32 @@ async function boot(): Promise<void> {
       audio.playMusic('auguri');
     }, Math.max(0, party - 500));
   };
+  /** Fine gara: posizione, classifica e, se si vince, i fuochi. */
+  const showResult = (time: number): void => {
+    const table = standings([...world.each(Rival)].map(([, r]) => r), time, track.length);
+    const place = table.findIndex((s) => s.you) + 1;
+    $('result-title').textContent = place === 1 ? 'Hai vinto!' : place <= 3 ? `${place}° sul podio` : `${place}° posto`;
+    $('result-time').textContent = `Il tuo tempo: ${formatTime(time)}`;
+    $('table').replaceChildren(
+      ...table.map((s, i) => {
+        const li = document.createElement('li');
+        li.classList.toggle('you', s.you);
+        const gap = s.time - table[0]!.time;
+        for (const text of [String(i + 1), s.name, i ? `+${gap.toFixed(1).replace('.', ',')} s` : formatTime(s.time)]) li.appendChild(document.createElement('span')).textContent = text;
+        return li;
+      }),
+    );
+    finaleTimer = window.setTimeout(() => {
+      show('result');
+      if (place > 1) return;
+      $('result').prepend($('fireworks'));
+      fireworks.start();
+    }, 1700);
+  };
   events.on('finish', ({ time }) => {
+    big('Traguardo!', 1500);
+    audio.chime();
+    if (race.mode === 'race') return showResult(time);
     const record = settings.best === null || time < settings.best;
     const before = settings.best;
     if (!race.autopilot && record) {
@@ -338,8 +374,7 @@ async function boot(): Promise<void> {
       save();
     }
     $('finish-time').textContent = `Il tuo giro: ${formatTime(time)}${record && before ? ' (nuovo record)' : ''}`;
-    big('Traguardo!', 1500);
-    audio.chime();
+    $('finish').prepend($('fireworks'));
     finaleTimer = window.setTimeout(showFinale, 1700);
   });
 
@@ -363,16 +398,17 @@ async function boot(): Promise<void> {
       show('full');
     }),
   );
-  const start = async (): Promise<void> => {
+  const start = async (mode: Mode): Promise<void> => {
     audio.unlock();
-    const button = $<HTMLButtonElement>('btn-start');
+    race.mode = mode;
+    const buttons = [$<HTMLButtonElement>('btn-start'), $<HTMLButtonElement>('btn-race')];
     if (settings.steer === 'tilt') {
-      button.disabled = true;
+      for (const b of buttons) b.style.pointerEvents = 'none';
       // Entrambe nel tocco dell'utente, prima di qualsiasi attesa: dopo, il browser le rifiuta.
       const permission = input.enableTilt();
       void goFullscreen();
       const ok = await permission;
-      button.disabled = false;
+      for (const b of buttons) b.style.pointerEvents = '';
       tiltFailed = !ok;
       applySettings();
       begin();
@@ -382,10 +418,15 @@ async function boot(): Promise<void> {
       begin();
     }
   };
-  const begin = (): void => {
+  const calm = (): void => {
     clearTimeout(finaleTimer);
     fireworks.stop();
     audio.stopMusic();
+  };
+  const begin = (): void => {
+    calm();
+    document.body.classList.toggle('race', race.mode === 'race');
+    for (const gate of gates) gate.show(race.mode === 'lap');
     sky.setProgress(0);
     refreshReflections();
     show(null);
@@ -408,8 +449,7 @@ async function boot(): Promise<void> {
     $('pause-note').textContent = note;
     show('pause');
   };
-  $('btn-start').addEventListener('click', () => void start());
-  $('btn-again').addEventListener('click', () => void start());
+  for (const [id, mode] of [['btn-start', 'lap'], ['btn-again', 'lap'], ['btn-race', 'race'], ['btn-rematch', 'race']] as const) $(id).addEventListener('click', () => void start(mode));
   $('btn-resume').addEventListener('click', resume);
   $('btn-continue').addEventListener('click', resume);
   $('btn-pause').addEventListener('click', () => pause());
@@ -440,13 +480,19 @@ async function boot(): Promise<void> {
     save();
     best();
   });
-  $('btn-quit').addEventListener('click', () => {
+  const toMenu = (): void => {
+    calm();
+    big('');
+    race.mode = 'lap';
+    document.body.classList.remove('race');
+    for (const gate of gates) gate.show(true);
     director.toGrid();
     director.setPhase('menu');
     best();
     applySettings();
     show('menu');
-  });
+  };
+  document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', toMenu));
   for (const [id, by] of [['shift-down', -1], ['shift-up', 1]] as const)
     $(id).addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -578,11 +624,12 @@ async function boot(): Promise<void> {
   document.body.dataset.phase = 'menu';
   const startButton = $<HTMLButtonElement>('btn-start');
   startButton.disabled = false;
-  startButton.textContent = 'In griglia';
+  startButton.textContent = photos.size ? 'Giro singolo con i ricordi' : 'Giro singolo';
+  $<HTMLButtonElement>('btn-race').disabled = false;
   renderer.setAnimationLoop(frame);
 
   // Appiglio per i test end-to-end (solo con ?auto).
-  if (race.autopilot) Object.assign(window, { __gift: { race, car, world, track, renderer, director, audio, degrade, camera, placeOnTrack, lap: world.get(carId, LapProgress), input } });
+  if (race.autopilot) Object.assign(window, { __gift: { rivals: [...world.each(Rival)].map(([, r]) => r), race, car, world, track, renderer, director, audio, degrade, camera, placeOnTrack, lap: world.get(carId, LapProgress), input } });
 }
 
 boot().catch((err: unknown) => {

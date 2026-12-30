@@ -1,12 +1,12 @@
 import type { EventBus } from '../ecs/events';
 import type { EntityId, System, World } from '../ecs/world';
+import { Rival, gridSlot } from '../game/rivals';
 import { Checkpoint, DriverInput, LapProgress, PreviousPose, RaceState, isDriving, type GameEvents, type Phase } from '../game/state';
 import { autopilot } from '../physics/autopilot';
 import { VehicleState, placeOnTrack, stepVehicle } from '../physics/vehicle';
 import { advance, type Track } from '../track/track';
 
 export const FIXED_DT = 1 / 240;
-export const GRID_OFFSET = 16;
 
 /** Fisica della vettura e avanzamento sul giro, a passo fisso. */
 export class VehicleSystem implements System {
@@ -56,7 +56,7 @@ export class RaceRulesSystem implements System {
     if (this.race.phase === 'finished') return;
     this.race.lapTime += dt;
     for (const [, lap] of world.each(LapProgress)) {
-      if (this.race.phase === 'racing') {
+      if (this.race.phase === 'racing' && this.race.mode === 'lap') {
         for (const [, cp] of world.each(Checkpoint)) {
           if (cp.passed || lap.travelled < cp.at * this.track.length) continue;
           cp.passed = true;
@@ -105,7 +105,11 @@ export class RaceDirector implements System {
 
   toGrid(): void {
     const car = this.world.get(this.carId, VehicleState);
-    placeOnTrack(car, this.track, this.track.length - GRID_OFFSET, 2.2);
+    // In gara si parte dal fondo: c'è tutto il gruppo da rimontare.
+    let slot = 0;
+    if (this.race.mode === 'race') for (const [, r] of this.world.each(Rival)) r.place(slot++);
+    const grid = gridSlot(slot);
+    placeOnTrack(car, this.track, this.track.length - grid.back, grid.d);
     const lap = this.world.get(this.carId, LapProgress);
     lap.lastS = car.at.s;
     lap.travelled = car.at.s - this.track.length;

@@ -1,6 +1,7 @@
 # Buongiorno Francesco, ti stiamo aspettando in pista
 
 Formula 1 in 3D per il telefono: un solo giro di 13 km, dall'alba al tramonto, con sei ricordi lungo la strada.
+Due modi: **Giro singolo con i ricordi** e **Gara con avversari** (sette rivali, un giro, si parte ultimi, niente ricordi).
 
 **Si gioca qui:** https://gleon-ttp.github.io/gift/
 
@@ -42,7 +43,8 @@ npm ci && npm run dev     # test: npm test, build: npm run build
 - `src/physics` fisica pura a 240 Hz: carichi per ruota, deriva, ellisse di aderenza, deportanza, superfici
 - `src/track` tracciato, traiettoria ideale, velocità obiettivo
 - `src/ecs`, `src/systems` mondo a entità e componenti, sistemi a passo fisso e a fotogramma
-- `src/render` modelli e materiali; `scripts/models/build.py` genera `car.glb`
+- `src/game/rivals.ts` avversari: passo (`LEVELS`), sorpassi, griglia e classifica
+- `src/render` modelli e materiali; `scripts/models/build.py` genera `car.glb`, `rival.py` la versione leggera per gli avversari
 - `?auto=8` fa guidare il pilota automatico a velocità 8x, per collaudo
 
 Texture di asfalto, erba, ghiaia, coppi e intonaco: [Poly Haven](https://polyhaven.com), licenza CC0. Suoni e musiche sono sintetizzati dal codice; la melodia di "Tanti auguri" è di pubblico dominio.

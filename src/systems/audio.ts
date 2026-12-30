@@ -1,6 +1,8 @@
 import type { System, World } from '../ecs/world';
 import { isDriving, type RaceState } from '../game/state';
 import { CAR } from '../physics/config';
+import { Rival } from '../game/rivals';
+import { LapProgress } from '../game/state';
 import { VehicleState } from '../physics/vehicle';
 import { BIRTHDAY, memoryTune, playTune } from './music';
 
@@ -90,6 +92,8 @@ export class AudioSystem implements System {
   private brakes!: GainNode;
   private grit!: GainNode;
   private kerb!: { src: AudioBufferSourceNode; gain: GainNode };
+  /** Motore dell'avversario più vicino. */
+  private other!: { src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode };
   private lastGear = 1;
   private silent = false;
 
@@ -164,6 +168,12 @@ export class AudioSystem implements System {
     this.tone.connect(this.drive);
     this.pull = loop(sounds.pull, this.tone);
     this.coast = loop(sounds.coast, this.tone);
+    const muffle = ctx.createBiquadFilter();
+    muffle.type = 'lowpass';
+    muffle.frequency.value = 2600;
+    const pan = ctx.createStereoPanner();
+    muffle.connect(pan).connect(this.drive);
+    this.other = { ...loop(sounds.pull, muffle), pan };
     const osc = ctx.createOscillator();
     const whistle = ctx.createGain();
     whistle.gain.value = 0;
@@ -262,6 +272,26 @@ export class AudioSystem implements System {
     this.blip(90, 0.25, Math.min(0.5, speed * 0.05));
   }
 
+  private traffic(world: World, travelled: number, car: VehicleState, set: (p: AudioParam, v: number, glide: number) => void): void {
+    let near: Rival | null = null;
+    let best = 90;
+    if (this.race.mode === 'race')
+      for (const [, r] of world.each(Rival)) {
+        const dist = Math.hypot(r.travelled - travelled, r.d - car.at.d);
+        if (dist < best) {
+          best = dist;
+          near = r;
+        }
+      }
+    set(this.other.gain.gain, near ? 0.62 / (1 + (best / 11) ** 1.6) : 0, 0.08);
+    if (!near) return;
+    const gear = CAR.gearTop.find((top) => near!.v < top * 0.97) ?? CAR.gearTop[7];
+    // Effetto Doppler: più acuto mentre si avvicina, più grave quando se ne va.
+    const away = Math.sign(near.travelled - travelled) * (near.v - car.vx);
+    set(this.other.src.playbackRate, Math.max(0.5, ((near.v / gear) * CAR.redline) / REF_RPM) * (1 - Math.max(-0.12, Math.min(0.12, away / 340))), 0.04);
+    set(this.other.pan.pan, Math.max(-0.9, Math.min(0.9, (car.at.d - near.d) / 4)), 0.08);
+  }
+
   update(world: World): void {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -272,7 +302,8 @@ export class AudioSystem implements System {
     // Al traguardo il motore lascia spazio agli auguri.
     const mix = p === 'finished' ? Math.max(0, 1 - this.race.phaseTime / 2.2) : Math.max(0.25, this.race.timeScale);
     set(this.drive.gain, on ? 0.56 * mix : 0, 0.08);
-    for (const [, car] of world.each(VehicleState)) {
+    for (const [id, car] of world.each(VehicleState)) {
+      this.traffic(world, world.get(id, LapProgress).travelled, car, set);
       const rev = Math.min(1.05, car.rpm / CAR.redline);
       const gas = car.throttle;
       const speed = Math.max(0, car.vx);

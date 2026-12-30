@@ -18,10 +18,10 @@ export function box(w: number, h: number, d: number, x: number, y: number, z: nu
 }
 
 /** Asta tra due punti; `flat` > 1 la allunga lungo z come i bracci sospensione carenati. */
-export function rod(a: V3, b: V3, r: number, flat = 1): THREE.BufferGeometry {
+export function rod(a: V3, b: V3, r: number, flat = 1, sides = 12): THREE.BufferGeometry {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
-  const g = new THREE.CylinderGeometry(r, r, from.distanceTo(to), 12).scale(1, 1, flat);
+  const g = new THREE.CylinderGeometry(r, r, from.distanceTo(to), sides).scale(1, 1, flat);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
   return g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
 }

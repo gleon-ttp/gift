@@ -1,4 +1,5 @@
 import type { Memory } from './memories';
+import type { Level } from './rivals';
 
 /** Comandi del pilota, scritti da InputSystem (o dall'autopilota) e letti dalla fisica. */
 export class DriverInput {
@@ -33,9 +34,14 @@ export class Checkpoint {
 
 export type Phase = 'menu' | 'lights' | 'racing' | 'memory-in' | 'memory' | 'resuming' | 'paused' | 'finished';
 
+/** `lap` = giro singolo con i ricordi, `race` = gara contro gli avversari. */
+export type Mode = 'lap' | 'race';
+
 /** Stato di gara, un'unica istanza. */
 export class RaceState {
   phase: Phase = 'menu';
+  mode: Mode = 'lap';
+  level: Level = 'medi';
   phaseTime = 0;
   /** Tempo simulato: si ferma mentre si guardano i ricordi. */
   lapTime = 0;

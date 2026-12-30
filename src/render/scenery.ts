@@ -91,6 +91,8 @@ function buildTerrain(dist: TrackDistance, grass: THREE.Texture): THREE.Mesh {
 export interface PhotoGate {
   /** Schermo del portale: riceve la foto appena caricata. */
   setPhoto(img: HTMLImageElement | null | HTMLCanvasElement): void;
+  /** In gara i portali dei ricordi non ci sono. */
+  show(on: boolean): void;
 }
 
 export class Scenery {
@@ -351,6 +353,7 @@ export class Scenery {
       o.matrixAutoUpdate = false;
     });
     return {
+      show: (on) => void (g.visible = on),
       setPhoto: (img) => {
         if (!img) return;
         const map = canvasTexture(768, 448, (c) => {

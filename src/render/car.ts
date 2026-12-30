@@ -154,6 +154,25 @@ function paintMaterial(): THREE.MeshPhysicalMaterial {
   });
 }
 
+/** Ombra di contatto: scurisce l'asfalto sotto il fondo e le ruote anche a sole alto. */
+export function contactShadow(): { geometry: THREE.BufferGeometry; material: THREE.Material } {
+  const contact = canvasTexture(256, 512, (c) => {
+    c.shadowColor = '#000';
+    c.shadowBlur = 26;
+    c.fillStyle = '#000';
+    // Le forme stanno fuori dal foglio: si vede solo la loro ombra sfumata
+    c.shadowOffsetX = 1000;
+    const X = (x: number): number => 128 + x * 98 - 1000;
+    const Z = (z: number): number => 256 - (z - 0.35) * 88;
+    c.fillRect(X(-0.72), Z(1.2), 1.44 * 98, 3.3 * 88);
+    c.fillRect(X(-0.8), Z(3.0), 1.6 * 98, 0.5 * 88);
+    for (const s of [-1, 1]) for (const [z, w] of [[CAR.front, 0.34], [-CAR.rear, 0.44]] as const) c.fillRect(X(s * CAR.halfTrack - w / 2), Z(z + 0.24), w * 98, 0.48 * 88);
+  }, false);
+  const material = new THREE.MeshBasicMaterial({ map: contact, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
+  const geometry = new THREE.PlaneGeometry(256 / 98, 512 / 88).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.02, 0.35);
+  return { geometry, material };
+}
+
 export interface CarModel {
   root: THREE.Group;
   /** Massa sospesa: beccheggia e rolla con i trasferimenti di carico. */
@@ -320,22 +339,8 @@ export async function createCar(url: string): Promise<CarModel> {
   lamp.position.set(0, 0.33, -2.13);
   body.add(lamp);
 
-  // Ombra di contatto: scurisce l'asfalto sotto il fondo e le ruote anche a sole alto
-  const contact = canvasTexture(256, 512, (c) => {
-    c.shadowColor = '#000';
-    c.shadowBlur = 26;
-    c.fillStyle = '#000';
-    // Le forme stanno fuori dal foglio: si vede solo la loro ombra sfumata
-    c.shadowOffsetX = 1000;
-    const X = (x: number): number => 128 + x * 98 - 1000;
-    const Z = (z: number): number => 256 - (z - 0.35) * 88;
-    c.fillRect(X(-0.72), Z(1.2), 1.44 * 98, 3.3 * 88);
-    c.fillRect(X(-0.8), Z(3.0), 1.6 * 98, 0.5 * 88);
-    for (const s of [-1, 1]) for (const [z, w] of [[CAR.front, 0.34], [-CAR.rear, 0.44]] as const) c.fillRect(X(s * CAR.halfTrack - w / 2), Z(z + 0.24), w * 98, 0.48 * 88);
-  }, false);
-  const contactMat = new THREE.MeshBasicMaterial({ map: contact, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
-  const under = new THREE.Mesh(new THREE.PlaneGeometry(256 / 98, 512 / 88).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.02, 0.35), contactMat);
-  root.add(under);
+  const contact = contactShadow();
+  root.add(new THREE.Mesh(contact.geometry, contact.material));
 
   const tyre = tyreMaterial();
   const wall = new THREE.MeshStandardMaterial({ map: sidewallTexture(), transparent: true, roughness: 0.8 });

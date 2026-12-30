@@ -19,9 +19,10 @@
 
     <div id="hud">
       <div class="clock">
-        <output id="time">0:00.0</output>
+        <div class="clock-row"><output id="time">0:00.0</output><output id="rank" aria-label="Posizione"></output></div>
         <span id="distance"></span>
         <ol id="route" aria-label="Ricordi raccolti"></ol>
+        <span id="gap"></span>
       </div>
       <div class="side">
         <div class="tools">
@@ -65,6 +66,7 @@
       </header>
       <div class="panel">
         <button id="btn-start" class="primary" disabled>Preparo la pista…</button>
+        <button id="btn-race" class="versus" disabled>Gara con avversari</button>
         <p id="best" hidden><span id="best-time"></span> <button id="btn-forget" class="plain">Azzera</button></p>
         <div class="row">
           <button id="btn-full" class="secondary" data-full>Schermo intero</button>
@@ -96,6 +98,12 @@
             <legend>Indicazioni delle curve</legend>
             <label><input type="radio" name="notes" value="on" /><span>Sì</span></label>
             <label><input type="radio" name="notes" value="off" /><span>No</span></label>
+          </fieldset>
+          <fieldset class="choice" id="opt-level">
+            <legend>Avversari in gara</legend>
+            <label><input type="radio" name="level" value="facili" /><span>Facili</span></label>
+            <label><input type="radio" name="level" value="medi" /><span>Medi</span></label>
+            <label><input type="radio" name="level" value="forti" /><span>Forti</span></label>
           </fieldset>
           <fieldset class="choice" id="opt-feel">
             <legend>Risposta del volante</legend>
@@ -142,7 +150,7 @@
       </div>
       <div class="row">
         <button id="btn-sound" class="plain"></button>
-      <button id="btn-quit" class="plain">Torna alla griglia</button>
+        <button class="plain" data-menu>Torna al menu</button>
       </div>
     </section>
 
@@ -153,6 +161,18 @@
       <div class="end">
         <p id="finish-time"></p>
         <button id="btn-again" class="primary late">Riparti da zero</button>
+        <button class="plain" data-menu>Torna al menu</button>
+      </div>
+    </section>
+    <section id="result" class="screen dim" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+      <div class="podium">
+        <h2 id="result-title"></h2>
+        <p id="result-time"></p>
+      </div>
+      <div class="panel">
+        <ol id="table"></ol>
+        <button id="btn-rematch" class="primary">Rivincita</button>
+        <button class="secondary" data-menu>Torna al menu</button>
       </div>
     </section>
     <noscript>Per giocare serve JavaScript.</noscript>
